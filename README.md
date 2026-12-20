@@ -17,8 +17,8 @@ Turn your web clippings into a wall of pictures. Oriko lays out every clipping i
 </p>
 
 <p align="center">
-  <b>Have Claude label each clipping as it arrives.</b><br>
-  With Power-Up, Describe adds categories, a caption and any text in the picture to every new clipping, with no Claude Code or API key to set up. It's $3 a month or $24 a year for up to 1,000 clippings a month, and the same subscription adds calendar sync to <a href="https://trevware.com/sidebar-highlights/">Sidebar Highlights and Tasks</a>. Everything else in Oriko is free.
+  <b>Get each new clipping labelled as it arrives.</b><br>
+  With Power-Up, Describe adds categories, a caption and any text in the picture, with nothing to set up. It's $3 a month or $24 a year for up to 1,000 clippings a month, and the same subscription adds calendar sync to <a href="https://trevware.com/sidebar-highlights/">Sidebar Highlights and Tasks</a>. Everything else in Oriko is free.
 </p>
 
 <p align="center">
