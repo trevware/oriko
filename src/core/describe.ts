@@ -127,7 +127,8 @@ export function kebab(term: string): string {
 /** Below this length a trailing s is too likely to be its own word: new and news, io and ios. */
 const PLURAL_STEM = 4;
 
-function sameTerm(a: string, b: string): boolean {
+/** Whether two terms name the same thing: case, a plural ending, and spaces versus hyphens aside. */
+export function sameTerm(a: string, b: string): boolean {
   const x = kebab(a);
   const y = kebab(b);
   if (!x || !y) return false;
