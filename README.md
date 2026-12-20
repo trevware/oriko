@@ -16,20 +16,11 @@ Turn your web clippings into a wall of pictures. Oriko lays out every clipping i
   <img src="https://raw.githubusercontent.com/trevware/oriko/HEAD/.github/preview-manga.png" alt="A manga grid on the Oriko wall" width="49%">
 </p>
 
-<p align="center">
-  <b>Get each new clipping labelled as it arrives.</b><br>
-  With Power-Up, Describe adds categories, a caption and any text in the picture, with nothing to set up. It's $3 a month or $24 a year for up to 1,000 clippings a month, and the same subscription adds calendar sync to <a href="https://trevware.com/sidebar-highlights/">Sidebar Highlights and Tasks</a>. Everything else in Oriko is free.
-</p>
+**Get each new clipping labelled as it arrives.**<br>With Power-Up, Describe adds categories, a caption and any text in the picture, with nothing to set up. It's $3 a month or $24 a year for up to 1,000 clippings a month, and the same subscription adds calendar sync to [Sidebar Highlights and Tasks](https://trevware.com/sidebar-highlights/). Everything else in Oriko is free.
 
-<p align="center">
-  <a href="https://trevware.com/power-up/?utm_source=oriko&utm_medium=readme">
-    <img src="https://img.shields.io/badge/Get_Power--Up-c9391f?style=for-the-badge" alt="Get Power-Up" height="40">
-  </a>
-</p>
+<a href="https://trevware.com/power-up/?utm_source=oriko&utm_medium=readme"><img src="https://img.shields.io/badge/Get_Power--Up-c9391f?style=for-the-badge" alt="Get Power-Up" height="40"></a>
 
-<p align="center">
-  You can also support the plugin by <a href="https://github.com/sponsors/trevware">sponsoring it on GitHub</a> or <a href="https://buymeacoffee.com/trevware">buying me a coffee</a>.
-</p>
+You can also support the plugin by [sponsoring it on GitHub](https://github.com/sponsors/trevware) or [buying me a coffee](https://buymeacoffee.com/trevware).
 
 ## Clipping
 
