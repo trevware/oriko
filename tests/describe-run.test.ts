@@ -803,14 +803,21 @@ describe("DescribeRunner sorting", () => {
     expect(h.moves).toEqual(["b.md→Travel/"]);
   });
 
-  it("retries a batch's missing answers one clip at a time", async () => {
+  it("retries a batch's missing answers once, together, and fails what is still missing", async () => {
+    let call = 0;
     const h = harness({
-      extra: [described("a.md"), described("b.md")],
+      extra: [described("a.md"), described("b.md"), described("c.md")],
       grids: grids(),
-      sort: async (jobs) => ({ ok: true, results: jobs.length > 1 ? [sorted(0)] : [sorted(0, { grid: "Manga" })] }),
+      sort: async () => {
+        call++;
+        // First the batch answers only a; the retry of b and c answers only b (now id 0).
+        return { ok: true, results: call === 1 ? [sorted(0)] : [sorted(0, { grid: "Manga" })] };
+      },
     });
-    await h.runner.sort(["a.md", "b.md"], h.writer);
+    await h.runner.sort(["a.md", "b.md", "c.md"], h.writer);
+    expect(h.events.filter((e) => e.startsWith("sort:"))).toEqual(["sort:a.md,b.md,c.md", "sort:b.md,c.md"]);
     expect(h.moves).toEqual(["a.md→Travel/", "b.md→Manga/"]);
+    expect(h.runner.context([]).failed).toBe(1);
   });
 
   it("halts on a failure that would fail every batch, and retries what it missed in the sort phase", async () => {

@@ -886,22 +886,27 @@ export class DescribeRunner {
     }
     const { matched, missing } = outcome.ok ? matchSorts(jobs, outcome.results) : { matched: [], missing: jobs };
     for (const [job, raw] of matched) await place(job, raw);
-    await this.sortSingly(missing, writer, moved);
+    if (missing.length > 0) await this.sortAgain(missing, writer, moved);
   }
 
-  /** Retries sort jobs one per call, so one clip cannot fail its batch. */
-  private async sortSingly(jobs: SortJob[], writer: DescribeWriter, moved: Moved[]): Promise<void> {
-    for (const [index, job] of jobs.entries()) {
-      if (this.stopped) {
-        if (!this.cancelled) for (const rest of jobs.slice(index)) this.fail(rest.path);
-        return;
-      }
-      const outcome = await this.sortJobsCall([{ ...job, id: 0 }], this.options.singleTimeoutMs);
-      if (this.cancelled) return;
-      const raw = outcome.ok ? outcome.results[0] : undefined;
-      if (raw) await this.place(job.path, raw, writer, moved);
-      else this.fail(job.path);
+  /**
+   * Tries a batch's unanswered clips once more, together. A sort is text
+   * alone, so there is no picture that could fail its neighbours, and on
+   * Power-Up a call per clip would cost a unit per clip. What is still
+   * unanswered fails, for Retry failed.
+   */
+  private async sortAgain(missing: SortJob[], writer: DescribeWriter, moved: Moved[]): Promise<void> {
+    if (this.stopped) {
+      if (!this.cancelled) for (const job of missing) this.fail(job.path);
+      return;
     }
+    const jobs = missing.map((job, id) => ({ ...job, id }));
+    const timeout = jobs.length > 1 ? this.options.batchTimeoutMs : this.options.singleTimeoutMs;
+    const outcome = await this.sortJobsCall(jobs, timeout);
+    if (this.cancelled) return;
+    const { matched, missing: still } = outcome.ok ? matchSorts(jobs, outcome.results) : { matched: [], missing: jobs };
+    for (const [job, raw] of matched) await this.place(job.path, raw, writer, moved);
+    for (const job of still) this.fail(job.path);
   }
 
   /**
