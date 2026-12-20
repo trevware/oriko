@@ -905,6 +905,8 @@
 .pg-viewport .pg-tile.is-departing {
   z-index: 12;
   pointer-events: none;
+  /* The flight shrinks the card toward the switcher about its own centre. */
+  transform-origin: 50% 50%;
 }
 
 /* A clip comes up out of the dimmed wall, and goes back down into it, under

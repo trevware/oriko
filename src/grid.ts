@@ -1659,7 +1659,6 @@ export class GridRenderer {
     // A departed card keeps its flight's last frame until it is let go; a
     // pooled element must come back without it.
     for (const animation of tile.root.getAnimations()) animation.cancel();
-    tile.root.style.transformOrigin = "";
     tile.media = null;
     tile.describe = null;
     tile.describeKey = "";
@@ -2059,8 +2058,8 @@ export class GridRenderer {
     const delay = Math.max(0, this.nextFlight - now);
     this.nextFlight = Math.max(now, this.nextFlight) + FLIGHT_STAGGER_MS;
 
+    // Lifted over the wall and turned about its centre; see .is-departing.
     root.addClass("is-departing");
-    root.style.transformOrigin = "50% 50%";
     const flight = root.animate(
       [
         { transform: base, opacity: 1, offset: 0 },
