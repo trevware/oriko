@@ -900,15 +900,6 @@
   z-index: 8;
 }
 
-/* A sorted clip on its way to the grid switcher passes over every other
-   card, lit or not. */
-.pg-viewport .pg-tile.is-departing {
-  z-index: 12;
-  pointer-events: none;
-  /* The flight shrinks the card toward the switcher about its own centre. */
-  transform-origin: 50% 50%;
-}
-
 /* A clip comes up out of the dimmed wall, and goes back down into it, under
    a veil of the layer's own colour and strength, so neither is a jump. */
 .pg-viewport.is-describe-run .pg-tile.is-lighting::after,
@@ -3916,29 +3907,6 @@ body.is-mobile .pg-spacebar button:active {
 
 @media (prefers-reduced-motion: reduce) {
   .pg-empty-card {
-    animation: none;
-  }
-}
-
-/* The grid switcher gives a little as a sorted clip lands in it. */
-.pg-spacebar button.pg-space-switch.is-bumped {
-  animation: pg-switch-bump 300ms cubic-bezier(0.22, 0.9, 0.28, 1.4);
-}
-
-@keyframes pg-switch-bump {
-  0% {
-    transform: scale(1);
-  }
-  40% {
-    transform: scale(1.09);
-  }
-  100% {
-    transform: scale(1);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .pg-spacebar button.pg-space-switch.is-bumped {
     animation: none;
   }
 }

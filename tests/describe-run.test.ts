@@ -709,7 +709,7 @@ describe("DescribeRunner sorting", () => {
     expect(h.moves).toEqual(["a.md→Travel/", "b.md→Travel/"]);
     expect(h.entries.map((e) => e.label)).toEqual(["Describe 2 clippings", "Sort 2 clippings into grids"]);
     expect(h.progress).toContain("sort 2/2");
-    expect(h.notices.at(-1)).toBe("Oriko: 2 described, sorted 2: Travel 2");
+    expect(h.notices.at(-1)).toBe("Oriko: 2 described, sorted 2");
   });
 
   it("leaves Describe alone when sorting after describing is off", async () => {
@@ -747,7 +747,7 @@ describe("DescribeRunner sorting", () => {
     });
     await h.runner.sort(["a.md", "b.md", "c.md"], h.writer);
     expect(h.moves).toEqual(["a.md→Travel/Japan"]);
-    expect(h.notices.at(-1)).toBe("Oriko: Sorted 1: Travel 1, 2 left in Inbox");
+    expect(h.notices.at(-1)).toBe("Oriko: Sorted 1");
   });
 
   it("sends the first batch alone, then offers the grids it suggested to the rest", async () => {
@@ -770,7 +770,7 @@ describe("DescribeRunner sorting", () => {
     expect(review?.grid).toEqual({ name: "Recipes", icon: "utensils", ticked: false, picked: false, exists: false });
     expect(review?.total).toBe(4);
     expect(h.moves).toEqual([]);
-    expect(h.notices.at(-1)).toBe("Oriko: Nothing sorted, 1 new grid to review, 4 left in Inbox");
+    expect(h.notices.at(-1)).toBe("Oriko: Nothing sorted");
   });
 
   it("turns a suggestion naming an existing grid into a move", async () => {

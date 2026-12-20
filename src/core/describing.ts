@@ -14,7 +14,7 @@ export type ClipStatus =
   | { step: "preparing" }
   | { step: "describing" }
   | { step: "sorting" }
-  /** Sort moved it: the pill names where it went, then the tile flies off to the grid switcher. */
+  /** Sort moved it: the pill names where it went, then the tile leaves the wall. */
   | { step: "filed"; grid: string; folder: string; icon: string }
   /** Sort suggested a new grid for it, waiting in the review. */
   | { step: "suggested"; grid: string; icon: string }
@@ -35,12 +35,12 @@ export interface DescribeLook {
   labels: string[];
   /** How long a landed pill stays before it fades, or 0 while work goes on. */
   holdMs: number;
-  /** After the hold the tile leaves the wall, flying to the grid switcher, instead of only losing its pill. */
+  /** After the hold the tile leaves the wall, as a moved clip does, instead of only losing its pill. */
   departs: boolean;
 }
 
 const LANDED_MS = 1800;
-/** Long enough to read where a sorted clip went before it flies there. */
+/** Long enough to read where a sorted clip went before it leaves the wall. */
 const FILED_MS = 1100;
 /** A clip with suggestions waiting, or one that failed, is worth a longer look. */
 const NOTICE_MS = 3200;
@@ -131,31 +131,17 @@ function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 
-/** How many grids are named outright before the rest are counted. */
-const NAMED_GRIDS = 3;
-
-/** The sort's part of the closing line: "sorted 42: Travel 12, Manga 9 and 5 more grids". */
-function sortedText(sorted: SortSummary): string[] {
+/** The sort's part of the closing line: how many it moved, and nothing more. */
+function sortedText(sorted: SortSummary): string {
   const total = sorted.moved.reduce((n, [, count]) => n + count, 0);
-  const parts: string[] = [];
-  if (total === 0) {
-    parts.push("nothing sorted");
-  } else {
-    const named = sorted.moved.slice(0, NAMED_GRIDS).map(([grid, count]) => `${grid} ${count}`);
-    const more = sorted.moved.length - NAMED_GRIDS;
-    const list = more > 0 ? `${named.join(", ")} and ${plural(more, "more grid", "more grids")}` : named.join(", ");
-    parts.push(`sorted ${total}: ${list}`);
-  }
-  if (sorted.grids > 0) parts.push(`${plural(sorted.grids, "new grid", "new grids")} to review`);
-  if (sorted.left > 0) parts.push(`${sorted.left} left in ${sorted.home}`);
-  return parts;
+  return total === 0 ? "nothing sorted" : `sorted ${total}`;
 }
 
 /** The run's closing line, as the wall's progress pill and a notice both say it. */
 export function summaryText(summary: RunSummary): string {
   const parts: string[] = [];
   if (summary.described > 0 || !summary.sorted) parts.push(`${summary.described} described`);
-  if (summary.sorted) parts.push(...sortedText(summary.sorted));
+  if (summary.sorted) parts.push(sortedText(summary.sorted));
   if (summary.failed > 0) parts.push(`${summary.failed} failed`);
   if (summary.suggested > 0) parts.push(`${plural(summary.suggested, "category", "categories")} to review`);
   const line = parts.join(", ");

@@ -68,10 +68,6 @@ const FRAME_INSET = 4;
 /** How long a landing card shows its check before fading, and how long the fade takes. */
 const LAND_HOLD_MS = 650;
 const LAND_FADE_MS = 420;
-/** A sorted clip's flight to the grid switcher: a short lift, then a fall into the pill. */
-const FLIGHT_MS = 620;
-/** Clips filed together leave one after another, so a batch reads as a stream into the pill. */
-const FLIGHT_STAGGER_MS = 70;
 /** How long the wall takes to step back for a run, and to come forward after. */
 const SCRIM_FADE_MS = 520;
 /**
@@ -182,14 +178,8 @@ export class GridRenderer {
   private describing = new Map<string, ClipStatus>();
   /** When a landed pill lets go, by clip. */
   private describeTimers = new Map<string, number>();
-  /** When the next sorted clip may take off, so a batch filed at once leaves in a stream. */
-  private nextFlight = 0;
-  /** Where a sorted clip flies to: the grid switcher, or null to have it fade where it is. */
-  flightTarget: (() => DOMRect | null) | null = null;
-  /** Told when a sorted clip has left, so the wall can let its tile go and close the gap. */
+  /** Told when a sorted clip's pill has had its moment, so the wall can let its tile go. */
   onDeparted: ((id: string) => void) | null = null;
-  /** Told as each flight lands, for the switcher's bump. */
-  onArrived: (() => void) | null = null;
   /** The wall-coloured layer a run lays over every card it is not working on. */
   private describeScrim: HTMLElement | null = null;
   private describeRunAt = 0;
@@ -1655,10 +1645,7 @@ export class GridRenderer {
     tile.sized = "";
     tile.root.removeClass("is-steam");
     tile.root.removeClass("is-pushed");
-    tile.root.removeClass("is-describing", "is-lighting", "is-unlit", "is-departing");
-    // A departed card keeps its flight's last frame until it is let go; a
-    // pooled element must come back without it.
-    for (const animation of tile.root.getAnimations()) animation.cancel();
+    tile.root.removeClass("is-describing", "is-lighting", "is-unlit");
     tile.media = null;
     tile.describe = null;
     tile.describeKey = "";
@@ -2020,71 +2007,12 @@ export class GridRenderer {
   }
 
   /**
-   * A sorted clip leaves the wall: the card lifts a touch, then shrinks and
-   * falls into the grid switcher, pill and all, the way Mail files a message
-   * into a mailbox. Worked out in screen space and then scaled into the
-   * canvas, so it lands on the pill at any zoom and in either scroll mode.
-   * Under Reduce Motion, off screen, or with no switcher, it only fades.
+   * A sorted clip's pill has been read: the wall lets its tile go, and it
+   * leaves the way any moved clip leaves.
    */
   private depart(id: string): void {
-    const element = this.mounted.get(id);
-    let gone = false;
-    // Once: letting the tile go cancels its finished flight, which reports again.
-    const done = (): void => {
-      if (gone) return;
-      gone = true;
-      this.describing.delete(id);
-      this.onDeparted?.(id);
-    };
-    const target = this.flightTarget?.() ?? null;
-    if (!element || !target || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      if (element) this.fadeAway(element, done);
-      else done();
-      return;
-    }
-    const root = element.root;
-    const rect = root.getBoundingClientRect();
-    const scale = root.offsetWidth > 0 ? rect.width / root.offsetWidth : 1;
-    if (rect.width === 0 || rect.height === 0 || scale <= 0) {
-      this.fadeAway(element, done);
-      return;
-    }
-    const dx = (target.left + target.width / 2 - (rect.left + rect.width / 2)) / scale;
-    const dy = (target.top + target.height / 2 - (rect.top + rect.height / 2)) / scale;
-    // Small enough to pass into the pill: about its height.
-    const end = Math.min(0.25, target.height / rect.height);
-    const base = root.style.transform || "translate3d(0px, 0px, 0)";
-    const now = performance.now();
-    const delay = Math.max(0, this.nextFlight - now);
-    this.nextFlight = Math.max(now, this.nextFlight) + FLIGHT_STAGGER_MS;
-
-    // Lifted over the wall and turned about its centre; see .is-departing.
-    root.addClass("is-departing");
-    const flight = root.animate(
-      [
-        { transform: base, opacity: 1, offset: 0 },
-        { transform: `${base} translate(0px, -6px) scale(1.04)`, opacity: 1, offset: 0.16 },
-        { transform: `${base} translate(${dx * 0.55}px, ${dy * 0.42}px) scale(${(1 + end) / 2})`, opacity: 1, offset: 0.6 },
-        { transform: `${base} translate(${dx}px, ${dy}px) scale(${end})`, opacity: 0, offset: 1 },
-      ],
-      { duration: FLIGHT_MS, delay, easing: "cubic-bezier(0.45, 0, 0.6, 1)", fill: "forwards" }
-    );
-    flight.onfinish = () => {
-      this.onArrived?.();
-      done();
-    };
-    flight.oncancel = done;
-  }
-
-  /** The quiet way out: the card fades where it stands. */
-  private fadeAway(element: TileElement, done: () => void): void {
-    const fade = element.root.animate([{ opacity: 1 }, { opacity: 0 }], {
-      duration: LAND_FADE_MS,
-      easing: "ease",
-      fill: "forwards",
-    });
-    fade.onfinish = done;
-    fade.oncancel = done;
+    this.describing.delete(id);
+    this.onDeparted?.(id);
   }
 
   /** Fades a clip's pill away, leaving the card as it was. */

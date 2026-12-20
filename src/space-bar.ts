@@ -2,8 +2,6 @@ import { setIcon } from "obsidian";
 import type { GridSpace } from "./core/spaces";
 import { attachTip } from "./core/tip";
 
-/** The least time between two bumps of the switcher. */
-const BUMP_GAP_MS = 140;
 /** Space left between a control and the menu it launches. */
 const LAUNCH_GAP = 10;
 /** How long a finished run's line stays before the pill goes. */
@@ -235,29 +233,6 @@ export class SpaceBar {
         this.describe.removeClass("is-leaving", "is-finished");
       }, LEAVE_MS);
     }, FINISH_HOLD_MS);
-  }
-
-  /** Where a sorted clip flies to: the grid switcher, or null while it isn't drawn. */
-  switcherRect(): DOMRect | null {
-    const rect = this.switcher.getBoundingClientRect();
-    return rect.width > 0 && rect.height > 0 ? rect : null;
-  }
-
-  private bumpedAt = 0;
-
-  /**
-   * A small give as a sorted clip lands in the switcher. A stream of clips
-   * restarts it at most every so often, so a batch reads as a pulse rather
-   * than a shudder.
-   */
-  bump(): void {
-    const now = performance.now();
-    if (now - this.bumpedAt < BUMP_GAP_MS) return;
-    this.bumpedAt = now;
-    this.switcher.removeClass("is-bumped");
-    // Read between the two writes so the animation starts again.
-    void this.switcher.offsetWidth;
-    this.switcher.addClass("is-bumped");
   }
 
   destroy(): void {

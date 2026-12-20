@@ -104,7 +104,7 @@ import type { ClipMedia } from "./clip-panel";
 
 export const VIEW_TYPE_GRID = "oriko";
 
-/** The longest a sorted clip is kept on the wall for its flight, should the flight never report back. */
+/** The longest a sorted clip is kept on the wall for its pill, should the wall never let it go. */
 const DEPART_LIMIT_MS = 8000;
 /** Dash and gap for the drop frame, in pixels, before they are rounded to fit
     the perimeter. Small: the frame is the size of the pane, and dashes big
@@ -281,8 +281,6 @@ export class OrikoView extends ItemView {
     };
 
     this.grid = new GridRenderer(this.app, this.contentEl);
-    this.grid.flightTarget = () => this.spaceBar?.switcherRect() ?? null;
-    this.grid.onArrived = () => this.spaceBar?.bump();
     this.grid.onDeparted = (id) => this.departed(id);
     this.emptyWall = new EmptyWallPanel(this.contentEl, (action) => this.emptyAction(action));
     this.grid.setDensity(this.look().tileSize);
@@ -1673,13 +1671,13 @@ export class OrikoView extends ItemView {
   private emptyWall: EmptyWallPanel | null = null;
 
   /**
-   * Sorted clips kept on the wall they were sorted from until they have flown
-   * off it. The move is written straight away and would take the tile with
-   * it at the next paint, before its landing pill or its flight had shown.
+   * Sorted clips kept on the wall they were sorted from while their pill says
+   * where they went. The move is written straight away and would take the
+   * tile with it at the next paint, before the pill had shown.
    */
   private departing = new Map<string, { from: string; timer: number }>();
 
-  /** A grid's records, with any clip sorted off it that is still leaving, in their places. */
+  /** A grid's records, with any clip sorted off it whose pill is still showing, in their places. */
   private wallRecords(grid: string): ClippingRecord[] {
     const records = this.plugin.index.records();
     const home = this.plugin.settings.homeGridName;
@@ -1691,7 +1689,7 @@ export class OrikoView extends ItemView {
     );
   }
 
-  /** Holds a clip Sort is filing on the wall for its flight; any other step lets it go. */
+  /** Holds a clip Sort is filing on the wall while its pill shows; any other step lets it go. */
   private noteDeparture(path: string, status: ClipStatus): void {
     if (status.step === "filed") {
       if (this.departing.has(path)) return;

@@ -81,7 +81,7 @@ describe("sorting on the wall", () => {
     expect(describeLook({ step: "sorting" }, "image")).toMatchObject({ label: "Sorting", busy: true });
   });
 
-  it("names the three busiest grids and counts the rest", () => {
+  it("says how many were sorted, and nothing more", () => {
     const text = summaryText({
       described: 0,
       failed: 0,
@@ -100,7 +100,7 @@ describe("sorting on the wall", () => {
         home: "Inbox",
       },
     });
-    expect(text).toBe("Sorted 80: Travel 31, Manga 25, Sports 18 and 2 more grids, 3 new grids to review, 24 left in Inbox");
+    expect(text).toBe("Sorted 80");
   });
 
   it("leads with what was described when the run did both", () => {
@@ -112,7 +112,7 @@ describe("sorting on the wall", () => {
         stopped: true,
         sorted: { moved: [["Travel", 2]], left: 0, grids: 0, home: "Inbox" },
       })
-    ).toBe("3 described, sorted 2: Travel 2, 1 failed (stopped)");
+    ).toBe("3 described, sorted 2, 1 failed (stopped)");
   });
 });
 
@@ -121,7 +121,7 @@ describe("sorting's sequence on the wall", () => {
     expect(describeLook({ step: "sorting" }, "image")).toMatchObject({ busy: true, sweep: true, departs: false });
   });
 
-  it("lands a filed clip on where it went, with that grid's icon, then sends it off", () => {
+  it("lands a filed clip on where it went, with that grid's icon, before it leaves the wall", () => {
     expect(describeLook({ step: "filed", grid: "Travel", folder: "Japan", icon: "plane" }, "image")).toMatchObject({
       icon: "plane",
       label: "Travel › Japan",
