@@ -5,6 +5,14 @@ All notable changes to Oriko will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **Sort moves clips from your home grid onto the grids they belong on.** Choose Sort Clippings into grids from ⌘K (the row carries your home grid's name) and each loose clip goes onto the grid it fits, and into one of that grid's folders when one fits, judged by what each grid already holds. A clip that fits nowhere stays where it is, and the whole sort is one undo.
+- **Sort can suggest new grids.** When a group of clips fits none of your grids, Sort suggests one, and it waits in Review suggestions beside suggested labels. Tick it on the clips you want there, and Apply makes the grid and moves them.
+- **Describe can sort as it goes.** Turn on Settings → Oriko → Sort into grids after describing and every clip Describe labels is filed too, new clippings included. Clips you've put in a grid or a folder yourself are never moved.
+- **Sort a few by selecting them** and choosing Sort into grids from ⌘K. Clips that aren't described yet are described first. Keep in mind Sort works from what Describe wrote, so a clip's caption, labels and title go to Claude. On Power-Up, sorting ten clips counts as one.
+
 ## [0.1.77] - 2026-10-30
 
 ### Changed
