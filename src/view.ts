@@ -1950,6 +1950,7 @@ export class OrikoView extends ItemView {
           void this.plugin.describer.describe(ids, this.describeWriter(), { depth, selected: true }),
         sortClips: (ids) => void this.plugin.describer.sort(ids, this.describeWriter()),
         toggleGridSuggestion: (path) => this.plugin.describer.toggleGrid(path),
+        pickGrid: (path, name) => this.plugin.describer.pickGrid(path, name),
         stopDescribing: () => this.plugin.describer.stop(),
         retryDescribeFailed: () => void this.plugin.describer.retryFailed(this.describeWriter()),
         toggleSuggestion: (path, term) => this.plugin.describer.toggle(path, term),

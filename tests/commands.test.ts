@@ -34,6 +34,7 @@ const actions = {
   describeSelected: noop,
   sortClips: noop,
   toggleGridSuggestion: noop,
+  pickGrid: noop,
   stopDescribing: noop,
   retryDescribeFailed: noop,
   toggleSuggestion: noop,
@@ -657,6 +658,7 @@ describe("describe commands", () => {
       { term: "sponsored-ad", definition: "Paid promotions.", ticked: false },
     ],
     grid: null,
+    canMove: false,
     counts: { labels: 1, grids: 0, clips: 1 },
     ...over,
   });
@@ -901,7 +903,8 @@ describe("Sort in the palette", () => {
       total: 2,
       path: "bowl.md",
       terms: [],
-      grid: { name: "Recipes", icon: "utensils", ticked: false },
+      grid: { name: "Recipes", icon: "utensils", ticked: false, picked: false, exists: false },
+      canMove: true,
       counts: { labels: 0, grids: 1, clips: 1 },
     };
     const ctx = context({
@@ -916,5 +919,71 @@ describe("Sort in the palette", () => {
     expect(rows.find((r) => r.id === "describe:apply")?.detail).toBe("0 labels · 1 move · 1 clip");
     const ticked = find(context({ describe: describing({ review: { ...review, grid: { ...review.grid!, ticked: true } } }) }), "describe:review");
     expect(ticked?.stage?.items().find((r) => r.id === "describe:grid:Recipes")?.detailIcon).toBe("check");
+  });
+});
+
+describe("picking a grid in the review", () => {
+  const review: ReviewView = {
+    position: 1,
+    total: 1,
+    path: "bowl.md",
+    terms: [],
+    grid: { name: "Recipes", icon: "utensils", ticked: false, picked: false, exists: false },
+    canMove: true,
+    counts: { labels: 0, grids: 0, clips: 0 },
+  };
+  const grids = [
+    { name: "Inbox", icon: "inbox" },
+    { name: "Travel", icon: "plane" },
+    { name: "Food", icon: "utensils" },
+    { name: "iOS Design", icon: "star", rules: { categories: ["ios"] } },
+  ];
+  const rows = (query: string, over: Partial<ReviewView> = {}, picked: Array<[string, string]> = []) => {
+    const ctx = context({
+      grids,
+      homeGrid: "Inbox",
+      describe: describing({ review: { ...review, ...over } }),
+      actions: { ...actions, pickGrid: (path: string, name: string) => picked.push([path, name]) },
+    });
+    return find(ctx, "describe:review")?.stage?.items(query) ?? [];
+  };
+
+  it("lists no other grids until something is typed", () => {
+    expect(rows("").some((r) => r.id.startsWith("describe:pick:"))).toBe(false);
+  });
+
+  it("offers every hand-filled grid once a name is typed, and picks the one chosen", () => {
+    const picked: Array<[string, string]> = [];
+    const offered = rows("tra", {}, picked).filter((r) => r.id.startsWith("describe:pick:") && r.id !== "describe:pick:new");
+    expect(offered.map((r) => [r.label, r.matchOn])).toEqual([
+      ["Move to Travel", "Travel"],
+      ["Move to Food", "Food"],
+    ]);
+    expect(offered.every((r) => r.keepOpen && r.clearsQuery)).toBe(true);
+    offered[0].run?.();
+    expect(picked).toEqual([["bowl.md", "Travel"]]);
+  });
+
+  it("offers the typed name as a new grid, unless a grid or view already has it", () => {
+    const picked: Array<[string, string]> = [];
+    const fresh = rows("  Desserts ", {}, picked).find((r) => r.id === "describe:pick:new");
+    expect(fresh).toMatchObject({ label: "Move to new grid Desserts", matchOn: "Desserts", detail: "new grid" });
+    fresh?.run?.();
+    expect(picked).toEqual([["bowl.md", "Desserts"]]);
+    expect(rows("travel").some((r) => r.id === "describe:pick:new")).toBe(false);
+    expect(rows("ios design").some((r) => r.id === "describe:pick:new")).toBe(false);
+    expect(rows("recipes").some((r) => r.id === "describe:pick:new")).toBe(false);
+  });
+
+  it("offers nothing to move a clip that is already filed", () => {
+    expect(rows("travel", { canMove: false }).some((r) => r.id.startsWith("describe:pick:"))).toBe(false);
+  });
+
+  it("shows a picked grid that exists without the new-grid tag", () => {
+    const row = rows("", { grid: { name: "Travel", icon: "plane", ticked: true, picked: true, exists: true } }).find(
+      (r) => r.id === "describe:grid:Travel"
+    );
+    expect(row).toMatchObject({ label: "Move to Travel", detailIcon: "check" });
+    expect(row?.detail).toBeUndefined();
   });
 });

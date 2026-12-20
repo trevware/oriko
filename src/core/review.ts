@@ -56,6 +56,8 @@ export class ReviewSession {
   private index = 0;
   private ticks = new Set<string>();
   private reviewed = new Set<string>();
+  /** Grids picked in the review in place of a clip's suggestion, or for a clip that had none. */
+  private picked = new Map<string, GridProposal>();
 
   /** Built from the store; `previous` carries its ticks, reviewed marks and place onto clips still waiting. */
   constructor(store: PendingStore, previous?: ReviewSession) {
@@ -66,8 +68,11 @@ export class ReviewSession {
       for (const t of clip.terms) {
         if (previous.ticks.has(pair(clip.path, t.term))) this.ticks.add(pair(clip.path, t.term));
       }
-      if (clip.grid && previous.ticks.has(gridPair(clip.path, clip.grid.name))) {
-        this.ticks.add(gridPair(clip.path, clip.grid.name));
+      const pick = previous.picked.get(clip.path);
+      if (pick) this.picked.set(clip.path, pick);
+      const target = this.target(clip.path);
+      if (target && previous.ticks.has(gridPair(clip.path, target.name))) {
+        this.ticks.add(gridPair(clip.path, target.name));
       }
     }
     const at = previous.current()?.path;
@@ -109,18 +114,40 @@ export class ReviewSession {
     return this.ticks.has(pair(path, term));
   }
 
-  /** Ticks or unticks moving the clip onto its suggested grid. */
-  toggleGrid(path: string): void {
+  /** The grid the clip would move onto: one picked in the review, else its suggestion. */
+  target(path: string): (GridProposal & { picked: boolean }) | null {
+    const pick = this.picked.get(path);
+    if (pick) return { ...pick, picked: true };
     const grid = this.clips.find((c) => c.path === path)?.grid;
-    if (!grid) return;
-    const key = gridPair(path, grid.name);
+    return grid ? { ...grid, picked: false } : null;
+  }
+
+  /** Ticks or unticks moving the clip onto its grid. */
+  toggleGrid(path: string): void {
+    const target = this.target(path);
+    if (!target) return;
+    const key = gridPair(path, target.name);
     if (this.ticks.has(key)) this.ticks.delete(key);
     else this.ticks.add(key);
   }
 
+  /**
+   * Picks a different grid for the clip, typed in the review: one that
+   * exists, or a new one to make on apply. Picking is choosing, so it ticks.
+   */
+  pick(path: string, grid: GridProposal): void {
+    if (!this.clips.some((c) => c.path === path)) return;
+    const before = this.target(path);
+    if (before) this.ticks.delete(gridPair(path, before.name));
+    const suggested = this.clips.find((c) => c.path === path)?.grid;
+    if (suggested && suggested.name === grid.name) this.picked.delete(path);
+    else this.picked.set(path, grid);
+    this.ticks.add(gridPair(path, grid.name));
+  }
+
   isGridTicked(path: string): boolean {
-    const grid = this.clips.find((c) => c.path === path)?.grid;
-    return grid ? this.ticks.has(gridPair(path, grid.name)) : false;
+    const target = this.target(path);
+    return target ? this.ticks.has(gridPair(path, target.name)) : false;
   }
 
   ticked(path: string): string[] {
@@ -147,8 +174,9 @@ export class ReviewSession {
     const moves: ReviewMove[] = [];
     let skipped = 0;
     for (const clip of this.clips) {
-      if (!clip.grid || !this.reviewed.has(clip.path) || !this.isGridTicked(clip.path)) continue;
-      if (movable(clip.path)) moves.push({ path: clip.path, name: clip.grid.name, icon: clip.grid.icon });
+      const target = this.target(clip.path);
+      if (!target || !this.reviewed.has(clip.path) || !this.isGridTicked(clip.path)) continue;
+      if (movable(clip.path)) moves.push({ path: clip.path, name: target.name, icon: target.icon });
       else skipped++;
     }
     return { moves, skipped };

@@ -504,6 +504,8 @@ describe("DescribeRunner", () => {
       path: "a.md",
       terms: [{ term: "food", definition: "D", ticked: true }],
       grid: null,
+      // a.md isn't on this wall, so there is nothing to move.
+      canMove: false,
       counts: { labels: 1, grids: 0, clips: 1 },
     });
   });
@@ -765,7 +767,7 @@ describe("DescribeRunner sorting", () => {
       "suggested:Recipes",
     ]);
     const review = h.runner.context([]).review;
-    expect(review?.grid).toEqual({ name: "Recipes", icon: "utensils", ticked: false });
+    expect(review?.grid).toEqual({ name: "Recipes", icon: "utensils", ticked: false, picked: false, exists: false });
     expect(review?.total).toBe(4);
     expect(h.moves).toEqual([]);
     expect(h.notices.at(-1)).toBe("Oriko: Nothing sorted, 1 new grid to review, 4 left in Inbox");
@@ -923,5 +925,55 @@ describe("DescribeRunner sorting, quietly", () => {
     });
     await h.runner.describe(["filed.md"], h.writer);
     expect(h.notices.at(-1)).toBe("Oriko: 1 described");
+  });
+});
+
+describe("DescribeRunner picking a grid in the review", () => {
+  const described = (path: string): ClippingRecord => ({ ...rec(path), properties: { caption: [`About ${path}.`] } });
+  const suggestRecipes = async (jobs: SortJob[]) => ({
+    ok: true as const,
+    results: jobs.map((job) => sorted(job.id, { grid: "", new_grid: "Recipes", icon: "utensils" })),
+  });
+
+  it("moves the clip onto an existing grid typed in place of the suggestion, making no grid", async () => {
+    const h = harness({ extra: [described("a.md")], grids: [{ name: "Travel", icon: "plane" }], sort: suggestRecipes });
+    await h.runner.sort(["a.md"], h.writer);
+    h.runner.shown();
+    h.runner.pickGrid("a.md", "travel");
+    expect(h.runner.context([]).review?.grid).toEqual({ name: "Travel", icon: "plane", ticked: true, picked: true, exists: true });
+    await h.runner.apply(h.writer);
+    expect(h.gridEvents).toEqual([]);
+    expect(h.moves).toEqual(["a.md→Travel/"]);
+  });
+
+  it("makes a typed new grid on apply, and takes it away on undo", async () => {
+    const h = harness({ extra: [described("a.md")], grids: [{ name: "Travel", icon: "plane" }], sort: suggestRecipes });
+    await h.runner.sort(["a.md"], h.writer);
+    h.runner.shown();
+    h.runner.pickGrid("a.md", "Desserts");
+    expect(h.runner.context([]).review?.grid).toMatchObject({ name: "Desserts", icon: "layout-grid", exists: false });
+    await h.runner.apply(h.writer);
+    expect(h.gridEvents).toEqual(["+Desserts"]);
+    expect(h.moves).toEqual(["a.md→Desserts/"]);
+    await h.entries.at(-1)?.undo();
+    expect(h.gridEvents.at(-1)).toBe("-Desserts");
+  });
+
+  it("goes back to the suggestion, with its icon, when its name is typed again", async () => {
+    const h = harness({ extra: [described("a.md")], grids: [{ name: "Travel", icon: "plane" }], sort: suggestRecipes });
+    await h.runner.sort(["a.md"], h.writer);
+    h.runner.pickGrid("a.md", "Travel");
+    h.runner.pickGrid("a.md", "Recipes");
+    expect(h.runner.context([]).review?.grid).toEqual({ name: "Recipes", icon: "utensils", ticked: true, picked: false, exists: false });
+  });
+
+  it("files a clip that had only label suggestions onto a grid typed for it", async () => {
+    const h = harness({ paths: ["a.md"], grids: [{ name: "Travel", icon: "plane" }] });
+    h.runner.setPending(pending({ terms: [{ term: "food", definition: "", paths: ["a.md"] }], fallbacks: {}, grids: [] }));
+    expect(h.runner.context([]).review?.canMove).toBe(true);
+    h.runner.shown();
+    h.runner.pickGrid("a.md", "Travel");
+    await h.runner.apply(h.writer);
+    expect(h.moves).toEqual(["a.md→Travel/"]);
   });
 });

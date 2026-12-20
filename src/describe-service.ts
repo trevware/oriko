@@ -191,6 +191,10 @@ export class DescribeService {
     this.runner.toggleGrid(path);
   }
 
+  pickGrid(path: string, name: string): void {
+    this.runner.pickGrid(path, name);
+  }
+
   step(delta: 1 | -1): void {
     this.runner.step(delta);
   }

@@ -298,12 +298,24 @@ export class DescribeRunner {
     const session = this.review();
     const clip = session.current();
     if (!clip) return null;
+    const registry = this.deps.registry();
+    const target = session.target(clip.path);
+    const record = this.deps.record(clip.path);
     return {
       position: session.position,
       total: session.total,
       path: clip.path,
       terms: clip.terms.map((t) => ({ ...t, ticked: session.isTicked(clip.path, t.term) })),
-      grid: clip.grid ? { ...clip.grid, ticked: session.isGridTicked(clip.path) } : null,
+      grid: target
+        ? {
+            name: target.name,
+            icon: target.icon,
+            ticked: session.isGridTicked(clip.path),
+            picked: target.picked,
+            exists: registry.grids.some((grid) => grid.name.toLowerCase() === target.name.toLowerCase()),
+          }
+        : null,
+      canMove: record !== undefined && isSortable(record, registry),
       counts: session.counts(),
     };
   }
@@ -466,6 +478,17 @@ export class DescribeRunner {
 
   toggleGrid(path: string): void {
     this.review().toggleGrid(path);
+  }
+
+  /** Moves the review's clip onto a grid typed in the review: an existing one keeps its icon, a new one gets the first. */
+  pickGrid(path: string, name: string): void {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    const existing = this.deps.registry().grids.find((grid) => grid.name.toLowerCase() === trimmed.toLowerCase());
+    const suggested = this.review().clips.find((clip) => clip.path === path)?.grid;
+    const icon =
+      existing?.icon ?? (suggested && suggested.name === trimmed ? suggested.icon : (this.deps.icons[0] ?? "layout-grid"));
+    this.review().pick(path, { name: existing?.name ?? trimmed, icon });
   }
 
   /** Moves the review one clip, and marks the clip it lands on as seen. */

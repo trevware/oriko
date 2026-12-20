@@ -181,3 +181,30 @@ describe("suggested grids in the review", () => {
     expect(next.isGridTicked("cake.md")).toBe(true);
   });
 });
+
+describe("picking a grid in the review", () => {
+  const one: PendingStore = { terms: [], fallbacks: {}, grids: [{ name: "Recipes", icon: "utensils", paths: ["bowl.md"] }] };
+
+  it("replaces the suggestion, ticked, and keeps the pick across a rebuild", () => {
+    const session = new ReviewSession(one);
+    session.pick("bowl.md", { name: "Travel", icon: "plane" });
+    expect(session.target("bowl.md")).toEqual({ name: "Travel", icon: "plane", picked: true });
+    expect(session.isGridTicked("bowl.md")).toBe(true);
+    const next = new ReviewSession(one, session);
+    expect(next.target("bowl.md")?.name).toBe("Travel");
+    expect(next.isGridTicked("bowl.md")).toBe(true);
+  });
+
+  it("moves a seen clip onto the picked grid", () => {
+    const session = new ReviewSession(one);
+    session.markShown();
+    session.pick("bowl.md", { name: "Travel", icon: "plane" });
+    expect(session.moves(() => true).moves).toEqual([{ path: "bowl.md", name: "Travel", icon: "plane" }]);
+  });
+
+  it("ignores a pick for a clip the review doesn't hold", () => {
+    const session = new ReviewSession(one);
+    session.pick("other.md", { name: "Travel", icon: "plane" });
+    expect(session.target("other.md")).toBeNull();
+  });
+});
