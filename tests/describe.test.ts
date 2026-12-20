@@ -278,11 +278,11 @@ describe("suggestions", () => {
         { term: "food", definition: "D", paths: ["a.md", "b.md"] },
         { term: "golf", definition: "G", paths: ["c.md"] },
       ],
-      fallbacks: { "a.md": "media", "b.md": "media", "c.md": "reference" }, grids: [],
+      fallbacks: { "a.md": "media", "b.md": "media", "c.md": "reference" }, grids: [], unsorted: []
     };
     expect(retainPending(store, ["b.md"])).toEqual({
       terms: [{ term: "food", definition: "D", paths: ["b.md"] }],
-      fallbacks: { "b.md": "media" }, grids: [],
+      fallbacks: { "b.md": "media" }, grids: [], unsorted: []
     });
   });
 
@@ -295,15 +295,15 @@ describe("suggestions", () => {
     expect(
       parsePending({
         terms: [{ term: "food", definition: "D", paths: ["a.md", 3] }, { bad: true }],
-        fallbacks: { "a.md": "media", "b.md": 1 }, grids: [],
+        fallbacks: { "a.md": "media", "b.md": 1 }, grids: [], unsorted: []
       })
-    ).toEqual({ terms: [{ term: "food", definition: "D", paths: ["a.md"] }], fallbacks: { "a.md": "media" }, grids: [] });
+    ).toEqual({ terms: [{ term: "food", definition: "D", paths: ["a.md"] }], fallbacks: { "a.md": "media" }, grids: [], unsorted: [] });
   });
 });
 
 describe("fallbackWrites", () => {
   it("gives the closest existing label only to clips left with none", () => {
-    const store = { terms: [], fallbacks: { "a.md": "media", "b.md": "reference", "c.md": "design" }, grids: [] };
+    const store = { terms: [], fallbacks: { "a.md": "media", "b.md": "reference", "c.md": "design" }, grids: [], unsorted: [] };
     const now: Record<string, string[]> = { "a.md": [], "b.md": ["golf"] };
     expect(fallbackWrites(store, ["a.md", "b.md", "c.md", "d.md"], (p) => now[p] ?? null)).toEqual([
       { path: "a.md", categories: ["media"] },
@@ -317,7 +317,7 @@ describe("resolveReview", () => {
       { term: "food", definition: "", paths: ["a.md", "b.md"] },
       { term: "golf", definition: "", paths: ["c.md"] },
     ],
-    fallbacks: { "a.md": "media", "c.md": "reference" }, grids: [],
+    fallbacks: { "a.md": "media", "c.md": "reference" }, grids: [], unsorted: []
   };
   const now: Record<string, string[]> = { "a.md": [], "b.md": ["coffee"], "c.md": [] };
 
@@ -336,7 +336,7 @@ describe("resolveReview", () => {
   });
 
   it("writes nothing without accepted terms or fallbacks", () => {
-    const bare = { terms: [{ term: "food", definition: "", paths: ["a.md"] }], fallbacks: {}, grids: [] };
+    const bare = { terms: [{ term: "food", definition: "", paths: ["a.md"] }], fallbacks: {}, grids: [], unsorted: [] };
     expect(resolveReview(bare, new Set(), () => [])).toEqual([]);
   });
 });
@@ -448,7 +448,7 @@ describe("suggested grids in the store", () => {
           { name: "", paths: ["b.md"] },
           { name: "Empty", icon: "star", paths: [] },
           "junk",
-        ],
+        ], unsorted: []
       }).grids
     ).toEqual([{ name: "Recipes", icon: "utensils", paths: ["a.md"] }]);
   });
@@ -461,14 +461,14 @@ describe("suggested grids in the store", () => {
     const store = {
       terms: [{ term: "food", definition: "", paths: ["a.md"] }],
       fallbacks: {},
-      grids: [{ name: "Recipes", icon: "utensils", paths: ["a.md", "b.md"] }],
+      grids: [{ name: "Recipes", icon: "utensils", paths: ["a.md", "b.md"] }], unsorted: [],
     };
     expect(retainPending(store, ["b.md"]).grids).toEqual([{ name: "Recipes", icon: "utensils", paths: ["b.md"] }]);
     expect(pendingPaths(store)).toEqual(["a.md", "b.md"]);
   });
 
   it("keeps grid suggestions when labels are added", () => {
-    const store = { ...EMPTY_PENDING, grids: [{ name: "Recipes", icon: "", paths: ["b.md"] }] };
+    const store = { ...EMPTY_PENDING, grids: [{ name: "Recipes", icon: "", paths: ["b.md"] }], unsorted: [] };
     const described: Described = {
       path: "a.md",
       categories: [],
@@ -478,5 +478,18 @@ describe("suggested grids in the store", () => {
       mediaText: "",
     };
     expect(addPending(store, described).grids).toEqual(store.grids);
+  });
+});
+
+describe("clips waiting on a grid in the store", () => {
+  it("reads them once each, and a file without them as none", () => {
+    expect(parsePending({ terms: [], fallbacks: {}, unsorted: ["a.md", "a.md", 3] }).unsorted).toEqual(["a.md"]);
+    expect(parsePending({ terms: [], fallbacks: {} }).unsorted).toEqual([]);
+  });
+
+  it("counts them among the clips the review waits on, and keeps only those asked for", () => {
+    const store = { ...EMPTY_PENDING, unsorted: ["a.md", "b.md"] };
+    expect(pendingPaths(store)).toEqual(["a.md", "b.md"]);
+    expect(retainPending(store, ["b.md"]).unsorted).toEqual(["b.md"]);
   });
 });

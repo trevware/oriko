@@ -26,7 +26,8 @@ export interface ReviewMove {
 
 /**
  * Each clip waiting for review once, with its suggestions, in first-suggested
- * order: clips with suggested labels first, then those waiting only on a grid.
+ * order: clips with suggested labels first, then those waiting only on a
+ * grid, then those Sort found no grid for.
  */
 export function reviewClips(store: PendingStore): ReviewClip[] {
   const clips = new Map<string, ReviewClip>();
@@ -44,6 +45,8 @@ export function reviewClips(store: PendingStore): ReviewClip[] {
   for (const g of store.grids) {
     for (const path of g.paths) clip(path).grid = { name: g.name, icon: g.icon };
   }
+  // Last: Sort found no grid for these, and they wait for one to be typed.
+  for (const path of store.unsorted) clip(path);
   return [...clips.values()];
 }
 

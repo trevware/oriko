@@ -254,6 +254,13 @@ export class DescribeRunner {
   private suggested = new Set<string>();
   /** What the sort phase did, for the summary; null when the run had none. */
   private sorted: { moved: Map<string, number>; left: number; grids: Set<string> } | null = null;
+  /**
+   * The grids as they stood when the sort phase began. Read once: read again
+   * for each batch, the clips earlier batches moved became each grid's
+   * examples and labels, and a grid that took a few app screens early was
+   * shown to every later batch as the place app screens go.
+   */
+  private frozen: SortSetup | null = null;
   private pending: PendingStore = EMPTY_PENDING;
   /** The review, built on first use and rebuilt when the waiting suggestions change. */
   private session: ReviewSession | null = null;
@@ -289,12 +296,25 @@ export class DescribeRunner {
   }
 
   private review(): ReviewSession {
-    this.session ??= new ReviewSession(this.pending);
+    if (!this.session) {
+      this.pending = this.pruned(this.pending);
+      this.session = new ReviewSession(this.pending);
+    }
     return this.session;
   }
 
+  /** The store without clips waiting on a grid that have been filed, renamed or deleted since. */
+  private pruned(store: PendingStore): PendingStore {
+    const registry = this.deps.registry();
+    const unsorted = store.unsorted.filter((path) => {
+      const record = this.deps.record(path);
+      return record !== undefined && isSortable(record, registry);
+    });
+    return unsorted.length === store.unsorted.length ? store : { ...store, unsorted };
+  }
+
   private reviewView(): ReviewView | null {
-    if (this.pending.terms.length === 0 && this.pending.grids.length === 0) return null;
+    if (pendingPaths(this.pending).length === 0) return null;
     const session = this.review();
     const clip = session.current();
     if (!clip) return null;
@@ -445,6 +465,7 @@ export class DescribeRunner {
     // Nothing loose to sort says nothing in the closing line.
     if (sortable.length === 0) return;
     this.sorted = { moved: new Map(), left: 0, grids: new Set() };
+    this.frozen = sortSetup(this.deps.records(), registry, this.deps.icons);
     this.enter("sort", sortable, run);
     const [first, ...rest] = batches(sortable, this.options.sortBatchSize ?? SORT_BATCH_SIZE);
     const lane = (group: string[]) => this.sortGroup(group, writer, run.moved);
@@ -849,10 +870,7 @@ export class DescribeRunner {
 
   // ---- Sort ---------------------------------------------------------------
 
-  /**
-   * One sort batch. The grids are read afresh for each, so a batch sees the
-   * clips earlier ones moved and the grids they suggested.
-   */
+  /** One sort batch, saving the waiting suggestions it added. */
   private async sortGroup(paths: string[], writer: DescribeWriter, moved: Moved[]): Promise<void> {
     if (this.stopped) return;
     const before = this.pending;
@@ -863,13 +881,13 @@ export class DescribeRunner {
     }
   }
 
+  /**
+   * The grids as the phase found them, with the new grids suggested so far:
+   * those change from batch to batch on purpose, so a group gets one name.
+   */
   private setup(): SortSetup {
-    return sortSetup(
-      this.deps.records(),
-      this.deps.registry(),
-      this.deps.icons,
-      this.pending.grids.map((grid) => grid.name)
-    );
+    const frozen = this.frozen ?? sortSetup(this.deps.records(), this.deps.registry(), this.deps.icons);
+    return { ...frozen, suggested: this.pending.grids.map((grid) => grid.name) };
   }
 
   /** The clips of a batch that may still be sorted, as jobs; the rest are counted and let go. */
@@ -951,22 +969,33 @@ export class DescribeRunner {
       if (await writer.move(path, after)) {
         moved.push({ path, before, after });
         sorted?.moved.set(decision.grid, (sorted.moved.get(decision.grid) ?? 0) + 1);
+        this.pending = withoutUnsorted(this.pending, path);
         this.tick(path);
       } else {
         this.fail(path);
       }
       return;
     }
-    sorted && sorted.left++;
+    if (sorted) sorted.left++;
     if (decision.proposal) {
-      this.pending = { ...this.pending, grids: addPendingGrid(this.pending.grids, path, decision.proposal) };
+      const pending = withoutUnsorted(this.pending, path);
+      this.pending = { ...pending, grids: addPendingGrid(pending.grids, path, decision.proposal) };
       const name = this.pending.grids.find((grid) => grid.paths.includes(path))?.name ?? decision.proposal.name;
       sorted?.grids.add(name);
       this.tick(path, { step: "labelled", added: [], review: 1 });
       return;
     }
-    this.tick(path);
+    // No grid fits: it waits in the review all the same, where a grid can be
+    // typed for it or it can be let be.
+    if (!this.pending.unsorted.includes(path)) {
+      this.pending = { ...this.pending, unsorted: [...this.pending.unsorted, path] };
+    }
+    this.tick(path, { step: "labelled", added: [], review: 1 });
   }
+}
+
+function withoutUnsorted(store: PendingStore, path: string): PendingStore {
+  return store.unsorted.includes(path) ? { ...store, unsorted: store.unsorted.filter((p) => p !== path) } : store;
 }
 
 /** What one run has done so far, for its undo entries and the tiles it must let go of. */

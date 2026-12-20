@@ -987,3 +987,38 @@ describe("picking a grid in the review", () => {
     expect(row?.detail).toBeUndefined();
   });
 });
+
+describe("a clip no grid fits, in the review", () => {
+  const review: ReviewView = {
+    position: 1,
+    total: 1,
+    path: "pen.md",
+    terms: [],
+    grid: null,
+    canMove: true,
+    counts: { labels: 0, grids: 0, clips: 0 },
+  };
+  const ctx = () =>
+    context({
+      grids: [
+        { name: "Inbox", icon: "inbox" },
+        { name: "Travel", icon: "plane" },
+        { name: "iOS Design", icon: "star", rules: { categories: ["ios"] } },
+      ],
+      homeGrid: "Inbox",
+      describe: describing({ review }),
+    });
+
+  it("lists every hand-filled grid without typing, and says why it is there", () => {
+    const stage = find(ctx(), "describe:review")?.stage;
+    expect(stage?.placeholder).toBe("No grid fits this clip. Pick one or type a new name…");
+    const rows = stage?.items("") ?? [];
+    expect(rows.filter((r) => r.id.startsWith("describe:pick:")).map((r) => r.label)).toEqual(["Move to Travel"]);
+  });
+
+  it("offers a new grid only once a name is typed", () => {
+    const stage = find(ctx(), "describe:review")?.stage;
+    expect(stage?.items("").some((r) => r.id === "describe:pick:new")).toBe(false);
+    expect(stage?.items("Stationery").find((r) => r.id === "describe:pick:new")?.label).toBe("Move to new grid Stationery");
+  });
+});

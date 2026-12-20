@@ -8,7 +8,7 @@ const store: PendingStore = {
     { term: "home-theater", definition: "Home cinema.", paths: ["reel.md", "tv.md"] },
     { term: "golf", definition: "Golf.", paths: ["swing.md"] },
   ],
-  fallbacks: { "swing.md": "reference" }, grids: [],
+  fallbacks: { "swing.md": "reference" }, grids: [], unsorted: []
 };
 
 const now: Record<string, string[]> = { "reel.md": ["gear", "shopping"], "tv.md": ["gear"], "swing.md": [] };
@@ -102,7 +102,7 @@ describe("ReviewSession", () => {
     const grown: PendingStore = {
       terms: [...store.terms, { term: "food", definition: "Food.", paths: ["bowl.md"] }],
       fallbacks: store.fallbacks,
-      grids: [],
+      grids: [], unsorted: []
     };
     const next = new ReviewSession(grown, first);
     expect(next.total).toBe(4);
@@ -119,7 +119,7 @@ describe("ReviewSession", () => {
         .map((t) => ({ ...t, paths: t.paths.filter((p) => p !== "tv.md") }))
         .filter((t) => t.paths.length > 0),
       fallbacks: store.fallbacks,
-      grids: [],
+      grids: [], unsorted: []
     };
     const next = new ReviewSession(without, first);
     expect(next.current()?.path).toBe("swing.md");
@@ -127,7 +127,7 @@ describe("ReviewSession", () => {
   });
 
   it("is empty for an empty store", () => {
-    const session = new ReviewSession({ terms: [], fallbacks: {}, grids: [] });
+    const session = new ReviewSession({ terms: [], fallbacks: {}, grids: [], unsorted: [] });
     expect(session.current()).toBeNull();
     expect(session.position).toBe(0);
   });
@@ -139,7 +139,7 @@ describe("suggested grids in the review", () => {
     fallbacks: {},
     grids: [
       { name: "Recipes", icon: "utensils", paths: ["bowl.md", "cake.md"] },
-    ],
+    ], unsorted: []
   };
 
   it("walks clips with labels first, then clips waiting only on a grid", () => {
@@ -167,7 +167,7 @@ describe("suggested grids in the review", () => {
     const session = new ReviewSession({
       terms: [{ term: "Recipes", definition: "", paths: ["bowl.md"] }],
       fallbacks: {},
-      grids: [{ name: "Recipes", icon: "", paths: ["bowl.md"] }],
+      grids: [{ name: "Recipes", icon: "", paths: ["bowl.md"] }], unsorted: [],
     });
     expect(session.isGridTicked("bowl.md")).toBe(false);
     session.toggle("bowl.md", "Recipes");
@@ -183,7 +183,7 @@ describe("suggested grids in the review", () => {
 });
 
 describe("picking a grid in the review", () => {
-  const one: PendingStore = { terms: [], fallbacks: {}, grids: [{ name: "Recipes", icon: "utensils", paths: ["bowl.md"] }] };
+  const one: PendingStore = { terms: [], fallbacks: {}, grids: [{ name: "Recipes", icon: "utensils", paths: ["bowl.md"] }], unsorted: [] };
 
   it("replaces the suggestion, ticked, and keeps the pick across a rebuild", () => {
     const session = new ReviewSession(one);

@@ -268,9 +268,11 @@ export interface PendingStore {
   fallbacks: Record<string, string>;
   /** New grids Sort suggested, each with the clips it would hold. */
   grids: PendingGrid[];
+  /** Clips Sort found no grid for, waiting in the review for one to be typed. */
+  unsorted: string[];
 }
 
-export const EMPTY_PENDING: PendingStore = { terms: [], fallbacks: {}, grids: [] };
+export const EMPTY_PENDING: PendingStore = { terms: [], fallbacks: {}, grids: [], unsorted: [] };
 
 /**
  * The suggestions a described clipping contributes to the review. A clipping
@@ -324,7 +326,7 @@ function strings(value: unknown): string[] {
 /** Reads describe.json, keeping only what has the right shape. A file from before Sort has no grids. */
 export function parsePending(value: unknown): PendingStore {
   if (!value || typeof value !== "object") return EMPTY_PENDING;
-  const v = value as { terms?: unknown; fallbacks?: unknown; grids?: unknown };
+  const v = value as { terms?: unknown; fallbacks?: unknown; grids?: unknown; unsorted?: unknown };
   const terms: PendingTerm[] = Array.isArray(v.terms)
     ? v.terms.flatMap((t) => {
         if (!t || typeof t !== "object") return [];
@@ -348,7 +350,7 @@ export function parsePending(value: unknown): PendingStore {
         return paths.length > 0 ? [{ name: x.name, icon: typeof x.icon === "string" ? x.icon : "", paths }] : [];
       })
     : [];
-  return { terms, fallbacks, grids };
+  return { terms, fallbacks, grids, unsorted: [...new Set(strings(v.unsorted))] };
 }
 
 /** The store cut down to the given clippings, for writes that failed and should be reviewed again. */
@@ -362,12 +364,14 @@ export function retainPending(store: PendingStore, paths: readonly string[]): Pe
   const grids = store.grids
     .map((g) => ({ ...g, paths: g.paths.filter((p) => keep.has(p)) }))
     .filter((g) => g.paths.length > 0);
-  return { terms, fallbacks, grids };
+  return { terms, fallbacks, grids, unsorted: store.unsorted.filter((p) => keep.has(p)) };
 }
 
-/** Every clip something is waiting on: a suggested label or a suggested grid. */
+/** Every clip something is waiting on: a suggested label, a suggested grid, or a grid to be typed. */
 export function pendingPaths(store: PendingStore): string[] {
-  return [...new Set([...store.terms.flatMap((t) => t.paths), ...store.grids.flatMap((g) => g.paths)])];
+  return [
+    ...new Set([...store.terms.flatMap((t) => t.paths), ...store.grids.flatMap((g) => g.paths), ...store.unsorted]),
+  ];
 }
 
 /**

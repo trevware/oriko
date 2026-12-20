@@ -759,14 +759,15 @@ function count(n: number, one: string, many: string): string {
 }
 
 /**
- * The grids the review's clip can be moved onto instead, offered once
- * something is typed: every hand-filled grid by name, and the typed name as a
- * new grid when no grid has it. Unlisted until then, so the review stays a
- * short list of what was suggested.
+ * The grids the review's clip can be moved onto instead: every hand-filled
+ * grid by name, and the typed name as a new grid when no grid has it. For a
+ * clip with a suggestion they wait until something is typed, so the review
+ * stays a short list of what was suggested; a clip Sort found no grid for
+ * has nothing else to show, so it lists them all from the start.
  */
 function gridPickRows(context: PaletteContext, review: ReviewView, query: string): PaletteCommand[] {
   const typed = query.trim().replace(/\s+/g, " ");
-  if (!typed) return [];
+  if (!typed && review.grid) return [];
   const { actions } = context;
   const lower = (name: string) => name.toLowerCase();
   const current = review.grid ? lower(review.grid.name) : "";
@@ -784,7 +785,7 @@ function gridPickRows(context: PaletteContext, review: ReviewView, query: string
       run: () => actions.pickGrid(review.path, grid.name),
     }));
   const taken = context.grids.some((grid) => lower(grid.name) === lower(typed)) || lower(typed) === current;
-  if (!taken && typed.length <= GRID_NAME_LIMIT) {
+  if (typed && !taken && typed.length <= GRID_NAME_LIMIT) {
     rows.push({
       id: "describe:pick:new",
       label: `Move to new grid ${typed}`,
@@ -805,7 +806,10 @@ function reviewStage(review: ReviewView, context: PaletteContext): PaletteStage 
   const { actions } = context;
   return {
     title: `Review · clip ${review.position} of ${review.total}`,
-    placeholder: "Tick the labels this clip should get…",
+    placeholder:
+      review.terms.length === 0 && !review.grid
+        ? "No grid fits this clip. Pick one or type a new name…"
+        : "Tick the labels this clip should get…",
     subject: [review.path],
     adding: review.terms.filter((t) => t.ticked).map((t) => t.term),
     position: `${review.position} of ${review.total}`,

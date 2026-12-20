@@ -414,7 +414,7 @@ describe("DescribeRunner", () => {
         results: jobs.map((job) => answer(job.id, { categories: [], proposals: [{ term: "food", definition: "D" }] })),
       }),
     });
-    h.runner.setPending(pending({ terms: [{ term: "old", definition: "", paths: ["x.md"] }], fallbacks: {}, grids: [] }));
+    h.runner.setPending(pending({ terms: [{ term: "old", definition: "", paths: ["x.md"] }], fallbacks: {}, grids: [], unsorted: [] }));
     await h.runner.describe(["a.md"], h.writer);
     expect(h.notices.at(-1)).toBe("Oriko: 1 described, 1 category to review");
     expect(h.runner.context([]).review?.total).toBe(2);
@@ -442,7 +442,7 @@ describe("DescribeRunner", () => {
           ? new Promise<RunOutcome>((resolve) => (release = resolve))
           : allGood(jobs),
     });
-    h.runner.setPending(pending({ terms: [{ term: "food", definition: "", paths: ["b.md"] }], fallbacks: {}, grids: [] }));
+    h.runner.setPending(pending({ terms: [{ term: "food", definition: "", paths: ["b.md"] }], fallbacks: {}, grids: [], unsorted: [] }));
     h.runner.shown();
     h.runner.toggle("b.md", "food");
     const running = h.runner.describe(["a.md"], h.writer);
@@ -463,7 +463,7 @@ describe("DescribeRunner", () => {
       },
     });
     h.runner.setPending(
-      pending({ terms: [{ term: "food", definition: "D", paths: ["a.md", "b.md", "c.md"] }], fallbacks: {}, grids: [] })
+      pending({ terms: [{ term: "food", definition: "D", paths: ["a.md", "b.md", "c.md"] }], fallbacks: {}, grids: [], unsorted: [] })
     );
     for (const path of ["a.md", "b.md", "c.md"]) {
       if (path !== "a.md") h.runner.step(1);
@@ -483,7 +483,7 @@ describe("DescribeRunner", () => {
   it("applies only the clips that were reviewed and keeps the rest", async () => {
     const h = harness({ paths: ["a.md", "b.md"] });
     h.runner.setPending(
-      pending({ terms: [{ term: "food", definition: "D", paths: ["a.md", "b.md"] }], fallbacks: {}, grids: [] })
+      pending({ terms: [{ term: "food", definition: "D", paths: ["a.md", "b.md"] }], fallbacks: {}, grids: [], unsorted: [] })
     );
     h.runner.shown();
     h.runner.toggle("a.md", "food");
@@ -495,7 +495,7 @@ describe("DescribeRunner", () => {
 
   it("shows the current clip and its ticks in the context", () => {
     const h = harness();
-    h.runner.setPending(pending({ terms: [{ term: "food", definition: "D", paths: ["a.md"] }], fallbacks: {}, grids: [] }));
+    h.runner.setPending(pending({ terms: [{ term: "food", definition: "D", paths: ["a.md"] }], fallbacks: {}, grids: [], unsorted: [] }));
     h.runner.shown();
     h.runner.toggle("a.md", "food");
     expect(h.runner.context([]).review).toEqual({
@@ -513,7 +513,7 @@ describe("DescribeRunner", () => {
   it("discards the clip on show and moves to the next", async () => {
     const h = harness({ paths: ["a.md", "b.md"] });
     h.runner.setPending(
-      pending({ terms: [{ term: "food", definition: "D", paths: ["a.md", "b.md"] }], fallbacks: { "a.md": "media" }, grids: [] })
+      pending({ terms: [{ term: "food", definition: "D", paths: ["a.md", "b.md"] }], fallbacks: { "a.md": "media" }, grids: [], unsorted: [] })
     );
     h.runner.shown();
     h.runner.toggle("a.md", "food");
@@ -530,7 +530,7 @@ describe("DescribeRunner", () => {
     h.runner.setPending(
       pending({
         terms: [{ term: "food", definition: "D", paths: ["a.md", "b.md"] }],
-        fallbacks: { "a.md": "media", "b.md": "reference" }, grids: [],
+        fallbacks: { "a.md": "media", "b.md": "reference" }, grids: [], unsorted: []
       })
     );
     h.runner.shown();
@@ -969,11 +969,84 @@ describe("DescribeRunner picking a grid in the review", () => {
 
   it("files a clip that had only label suggestions onto a grid typed for it", async () => {
     const h = harness({ paths: ["a.md"], grids: [{ name: "Travel", icon: "plane" }] });
-    h.runner.setPending(pending({ terms: [{ term: "food", definition: "", paths: ["a.md"] }], fallbacks: {}, grids: [] }));
+    h.runner.setPending(pending({ terms: [{ term: "food", definition: "", paths: ["a.md"] }], fallbacks: {}, grids: [], unsorted: [] }));
     expect(h.runner.context([]).review?.canMove).toBe(true);
     h.runner.shown();
     h.runner.pickGrid("a.md", "Travel");
     await h.runner.apply(h.writer);
     expect(h.moves).toEqual(["a.md→Travel/"]);
+  });
+});
+
+describe("DescribeRunner: grids read once, and clips left for the review", () => {
+  const described = (path: string, over: Partial<ClippingRecord> = {}): ClippingRecord => ({
+    ...rec(path),
+    properties: { caption: [`About ${path}.`] },
+    ...over,
+  });
+
+  it("shows every batch the grids as they stood when the sort began", async () => {
+    const counts: number[] = [];
+    const h = harness({
+      extra: [described("t.md", { grid: "Travel" }), ...["a", "b", "c", "d"].map((p) => described(`${p}.md`))],
+      grids: [{ name: "Travel", icon: "plane" }],
+      sortBatchSize: 2,
+      sort: async (jobs, setup) => {
+        counts.push(setup.destinations[0].count);
+        return { ok: true, results: jobs.map((job) => sorted(job.id)) };
+      },
+    });
+    await h.runner.sort(["a.md", "b.md", "c.md", "d.md"], h.writer);
+    expect(h.moves).toHaveLength(4);
+    // Two moved into Travel by the first batch, but the second still sees the one it held.
+    expect(counts).toEqual([1, 1]);
+  });
+
+  it("keeps a clip no grid fits in the review, where a grid can be picked for it", async () => {
+    const h = harness({
+      extra: [described("a.md")],
+      grids: [{ name: "Travel", icon: "plane" }],
+      sort: async (jobs) => ({ ok: true, results: [sorted(jobs[0].id, { grid: "" })] }),
+    });
+    await h.runner.sort(["a.md"], h.writer);
+    const review = h.runner.context([]).review;
+    expect(review).toMatchObject({ path: "a.md", terms: [], grid: null, canMove: true });
+    h.runner.shown();
+    h.runner.pickGrid("a.md", "Travel");
+    await h.runner.apply(h.writer);
+    expect(h.moves).toEqual(["a.md→Travel/"]);
+    expect(h.runner.context([]).review).toBeNull();
+  });
+
+  it("lets a clip with no grid go on apply when nothing is picked, leaving it in home", async () => {
+    const h = harness({
+      extra: [described("a.md")],
+      grids: [{ name: "Travel", icon: "plane" }],
+      sort: async (jobs) => ({ ok: true, results: [sorted(jobs[0].id, { grid: "" })] }),
+    });
+    await h.runner.sort(["a.md"], h.writer);
+    h.runner.shown();
+    await h.runner.apply(h.writer);
+    expect(h.moves).toEqual([]);
+    expect(h.runner.context([]).review).toBeNull();
+  });
+
+  it("drops a clip waiting on a grid once it has been filed by hand", async () => {
+    const h = harness({ extra: [described("a.md", { grid: "Travel" })], grids: [{ name: "Travel", icon: "plane" }] });
+    h.runner.setPending({ terms: [], fallbacks: {}, grids: [], unsorted: ["a.md"] });
+    expect(h.runner.context([]).review).toBeNull();
+  });
+
+  it("takes a clip out of the clips waiting on a grid when a later sort files it", async () => {
+    let fit = false;
+    const h = harness({
+      extra: [described("a.md")],
+      grids: [{ name: "Travel", icon: "plane" }],
+      sort: async (jobs) => ({ ok: true, results: [sorted(jobs[0].id, { grid: fit ? "Travel" : "" })] }),
+    });
+    await h.runner.sort(["a.md"], h.writer);
+    fit = true;
+    await h.runner.sort(["a.md"], h.writer);
+    expect(h.runner.context([]).review).toBeNull();
   });
 });
