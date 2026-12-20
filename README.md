@@ -17,18 +17,18 @@ Turn your web clippings into a wall of pictures. Oriko lays out every clipping i
 </p>
 
 <p align="center">
-  <b>Oriko is free, and built in my spare time.</b><br>
-  If it earns a place in your vault, sponsoring it on GitHub keeps it going.
+  <b>Have Claude label each clipping as it arrives.</b><br>
+  With Power-Up, Describe adds categories, a caption and any text in the picture to every new clipping, with no Claude Code or API key to set up. It's $3 a month or $24 a year for up to 1,000 clippings a month, and the same subscription adds calendar sync to <a href="https://trevware.com/sidebar-highlights/">Sidebar Highlights and Tasks</a>. Everything else in Oriko is free.
 </p>
 
 <p align="center">
-  <a href="https://github.com/sponsors/trevware">
-    <img src="https://img.shields.io/badge/Sponsor_on_GitHub-ea4aaa?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="Sponsor on GitHub" height="40">
+  <a href="https://trevware.com/power-up/?utm_source=oriko&utm_medium=readme">
+    <img src="https://img.shields.io/badge/Get_Power--Up-c9391f?style=for-the-badge" alt="Get Power-Up" height="40">
   </a>
-  &nbsp;
-  <a href="https://buymeacoffee.com/trevware">
-    <img src="https://img.shields.io/badge/Buy_me_a_coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black" alt="Buy me a coffee" height="40">
-  </a>
+</p>
+
+<p align="center">
+  You can also support the plugin by <a href="https://github.com/sponsors/trevware">sponsoring it on GitHub</a> or <a href="https://buymeacoffee.com/trevware">buying me a coffee</a>.
 </p>
 
 ## Clipping
