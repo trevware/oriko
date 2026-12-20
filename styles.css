@@ -1349,6 +1349,10 @@
   position: absolute;
   z-index: 41;
   min-width: 260px;
+  /* The height cap is set when the menu opens (menuMaxHeight); past it the
+     menu scrolls inside itself, and a wheel at its end stays in the menu. */
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: var(--pg-surface-pad);
   border-radius: var(--pg-surface-radius);
   background-color: var(--pg-surface);

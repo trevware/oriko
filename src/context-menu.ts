@@ -1,7 +1,7 @@
 import { scrollRowIntoList } from "./scroll";
 import { Platform, setIcon } from "obsidian";
 import { bottomInset } from "./core/insets";
-import { cursorAfterNarrowing, placeMenu, stepCursor } from "./core/layout";
+import { cursorAfterNarrowing, menuMaxHeight, placeMenu, stepCursor } from "./core/layout";
 import { paintColorDot } from "./core/swatch-strip";
 
 export interface MenuItem {
@@ -172,11 +172,11 @@ export class ContextMenu {
     // The height given is the height a menu may actually occupy, which on a
     // phone stops where Obsidian's navbar begins. Clamping to the container
     // instead lands the last rows underneath it, unreadable and untappable.
-    const at = placeMenu(
-      { x: clientX - bounds.left, y: clientY - bounds.top },
-      this.measure(this.panel),
-      { width: bounds.width, height: bounds.height - bottomInset(this.container) }
-    );
+    const room = { width: bounds.width, height: bounds.height - bottomInset(this.container) };
+    // Capped before it is measured, so a menu longer than the pane scrolls
+    // inside itself rather than being placed as if it fitted.
+    this.panel.style.maxHeight = `${menuMaxHeight(room.height)}px`;
+    const at = placeMenu({ x: clientX - bounds.left, y: clientY - bounds.top }, this.measure(this.panel), room);
     this.panel.style.left = `${at.x}px`;
     this.panel.style.top = `${at.y}px`;
 
