@@ -115,3 +115,32 @@ describe("sorting on the wall", () => {
     ).toBe("3 described, sorted 2: Travel 2, 1 failed (stopped)");
   });
 });
+
+describe("sorting's sequence on the wall", () => {
+  it("sweeps a clip while Claude sorts it, as Describe does", () => {
+    expect(describeLook({ step: "sorting" }, "image")).toMatchObject({ busy: true, sweep: true, departs: false });
+  });
+
+  it("lands a filed clip on where it went, with that grid's icon, then sends it off", () => {
+    expect(describeLook({ step: "filed", grid: "Travel", folder: "Japan", icon: "plane" }, "image")).toMatchObject({
+      icon: "plane",
+      label: "Travel › Japan",
+      busy: false,
+      departs: true,
+    });
+    expect(describeLook({ step: "filed", grid: "Manga", folder: "", icon: "book-open" }, "video")?.label).toBe("Manga");
+  });
+
+  it("holds a clip that stays for the review, without sending it anywhere", () => {
+    expect(describeLook({ step: "suggested", grid: "Recipes", icon: "utensils" }, "image")).toMatchObject({
+      icon: "utensils",
+      label: "Suggests Recipes",
+      departs: false,
+    });
+    expect(describeLook({ step: "unsorted" }, "image")).toMatchObject({ label: "No grid fits", departs: false });
+  });
+
+  it("never sends a described clip anywhere", () => {
+    expect(describeLook({ step: "labelled", added: [], review: 0 }, "image")?.departs).toBe(false);
+  });
+});

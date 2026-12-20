@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Sort moves clips from your home grid onto the grids they belong on.** Choose Sort Clippings into grids from ⌘K (the row carries your home grid's name) and each loose clip goes onto the grid it fits, and into one of that grid's folders when one fits, judged by what each grid already holds. A clip that fits nowhere stays where it is, and the whole sort is one undo.
+- **You can watch each clip find its place.** While Sort works, each clip shows where it's going, then flies into the grid switcher at the bottom of the wall, and the wall closes up behind it. Clips that stay show why: a new grid to review, or no grid that fits. With Reduce Motion on they fade where they are.
 - **Sort can suggest new grids.** When a group of clips fits none of your grids, Sort suggests one, and it waits in Review suggestions beside suggested labels. Tick it on the clips you want there, and Apply makes the grid and moves them.
 - **Describe can sort as it goes.** Turn on Settings → Oriko → Sort into grids after describing and every clip Describe labels is filed too, new clippings included. Clips you've put in a grid or a folder yourself are never moved.
 - **An empty wall now says why it's empty.** A new grid, a cleared Inbox, a view nothing matches yet, an empty folder and a filter that hides everything each say what's going on, with one button for the next step: Clip from Clipboard, Edit Rules, Clear Filters or Back to the grid.

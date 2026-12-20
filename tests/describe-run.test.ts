@@ -1050,3 +1050,55 @@ describe("DescribeRunner: grids read once, and clips left for the review", () =>
     expect(h.runner.context([]).review).toBeNull();
   });
 });
+
+describe("DescribeRunner: what a sort shows on each tile", () => {
+  const described = (path: string): ClippingRecord => ({ ...rec(path), properties: { caption: [`About ${path}.`] } });
+
+  it("says where a clip is going before writing it, so its tile can stay for the flight", async () => {
+    const order: string[] = [];
+    let h: Harness | null = null;
+    h = harness({
+      extra: [described("a.md")],
+      grids: [{ name: "Travel", icon: "plane" }],
+      move: async (path) => {
+        order.push(`move:${path}`);
+        return true;
+      },
+    });
+    const statuses = h.statuses;
+    const before = statuses.length;
+    const push = statuses.push.bind(statuses);
+    statuses.push = (...items: string[]) => {
+      order.push(...items);
+      return push(...items);
+    };
+    await h.runner.sort(["a.md"], h.writer);
+    expect(order.filter((e) => e.startsWith("filed:") || e.startsWith("move:"))).toEqual(["filed:a.md", "move:a.md", "filed:a.md"]);
+    expect(statuses.length).toBeGreaterThan(before);
+  });
+
+  it("shows a suggested grid and a clip no grid fits as their own steps", async () => {
+    const h = harness({
+      extra: [described("a.md"), described("b.md")],
+      grids: [{ name: "Travel", icon: "plane" }],
+      sort: async (jobs) => ({
+        ok: true,
+        results: [sorted(jobs[0].id, { grid: "", new_grid: "Recipes", icon: "utensils" }), sorted(jobs[1].id, { grid: "" })],
+      }),
+    });
+    await h.runner.sort(["a.md", "b.md"], h.writer);
+    expect(h.statuses).toContain("suggested:a.md");
+    expect(h.statuses).toContain("unsorted:b.md");
+  });
+
+  it("lets a tile go when its move fails, after saying it was leaving", async () => {
+    const h = harness({
+      extra: [described("a.md")],
+      grids: [{ name: "Travel", icon: "plane" }],
+      move: async () => false,
+    });
+    await h.runner.sort(["a.md"], h.writer);
+    const steps = h.statuses.filter((s) => s.endsWith(":a.md"));
+    expect(steps.slice(-2)).toEqual(["filed:a.md", "failed:a.md"]);
+  });
+});

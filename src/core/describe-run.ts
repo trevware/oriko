@@ -966,11 +966,21 @@ export class DescribeRunner {
     if (decision.grid) {
       const before = { grid: record.grid, folder: record.folder };
       const after = { grid: decision.grid, folder: decision.folder };
+      const target = decision.grid;
+      const filed: ClipStatus = {
+        step: "filed",
+        grid: target,
+        folder: decision.folder,
+        icon: registry.grids.find((grid) => grid.name === target)?.icon ?? "layout-grid",
+      };
+      // Said before the write, so a wall showing the clip holds on to its tile
+      // for the landing and the flight; the write takes it off the wall.
+      this.deps.status(path, filed);
       if (await writer.move(path, after)) {
         moved.push({ path, before, after });
         sorted?.moved.set(decision.grid, (sorted.moved.get(decision.grid) ?? 0) + 1);
         this.pending = withoutUnsorted(this.pending, path);
-        this.tick(path);
+        this.tick(path, filed);
       } else {
         this.fail(path);
       }
@@ -982,7 +992,7 @@ export class DescribeRunner {
       this.pending = { ...pending, grids: addPendingGrid(pending.grids, path, decision.proposal) };
       const name = this.pending.grids.find((grid) => grid.paths.includes(path))?.name ?? decision.proposal.name;
       sorted?.grids.add(name);
-      this.tick(path, { step: "labelled", added: [], review: 1 });
+      this.tick(path, { step: "suggested", grid: name, icon: decision.proposal.icon });
       return;
     }
     // No grid fits: it waits in the review all the same, where a grid can be
@@ -990,7 +1000,7 @@ export class DescribeRunner {
     if (!this.pending.unsorted.includes(path)) {
       this.pending = { ...this.pending, unsorted: [...this.pending.unsorted, path] };
     }
-    this.tick(path, { step: "labelled", added: [], review: 1 });
+    this.tick(path, { step: "unsorted" });
   }
 }
 

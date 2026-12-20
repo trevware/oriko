@@ -14,6 +14,12 @@ export type ClipStatus =
   | { step: "preparing" }
   | { step: "describing" }
   | { step: "sorting" }
+  /** Sort moved it: the pill names where it went, then the tile flies off to the grid switcher. */
+  | { step: "filed"; grid: string; folder: string; icon: string }
+  /** Sort suggested a new grid for it, waiting in the review. */
+  | { step: "suggested"; grid: string; icon: string }
+  /** Sort found no grid for it; it waits in the review. */
+  | { step: "unsorted" }
   | { step: "labelled"; added: string[]; review: number }
   | { step: "failed" }
   | { step: "cleared" };
@@ -29,9 +35,13 @@ export interface DescribeLook {
   labels: string[];
   /** How long a landed pill stays before it fades, or 0 while work goes on. */
   holdMs: number;
+  /** After the hold the tile leaves the wall, flying to the grid switcher, instead of only losing its pill. */
+  departs: boolean;
 }
 
 const LANDED_MS = 1800;
+/** Long enough to read where a sorted clip went before it flies there. */
+const FILED_MS = 1100;
 /** A clip with suggestions waiting, or one that failed, is worth a longer look. */
 const NOTICE_MS = 3200;
 
@@ -43,6 +53,7 @@ export function describeLook(status: ClipStatus, kind: string): DescribeLook | n
     sweep: false,
     labels: [],
     holdMs: 0,
+    departs: false,
     ...over,
   });
   switch (status.step) {
@@ -53,7 +64,17 @@ export function describeLook(status: ClipStatus, kind: string): DescribeLook | n
     case "describing":
       return look("sparkles", "Describing", { busy: true, sweep: true });
     case "sorting":
-      return look("corner-up-right", "Sorting", { busy: true });
+      // Claude has it, as with Describe, so the same light crosses the card.
+      return look("corner-up-right", "Sorting", { busy: true, sweep: true });
+    case "filed":
+      return look(status.icon, status.folder ? `${status.grid} › ${status.folder}` : status.grid, {
+        holdMs: FILED_MS,
+        departs: true,
+      });
+    case "suggested":
+      return look(status.icon || "list-checks", `Suggests ${status.grid}`, { holdMs: NOTICE_MS });
+    case "unsorted":
+      return look("list-checks", "No grid fits", { holdMs: NOTICE_MS });
     case "labelled":
       if (status.review > 0) {
         return look("list-checks", `${status.review} to review`, { labels: status.added, holdMs: NOTICE_MS });
