@@ -75,3 +75,43 @@ describe("summaryText", () => {
     );
   });
 });
+
+describe("sorting on the wall", () => {
+  it("shows a clip being sorted as busy", () => {
+    expect(describeLook({ step: "sorting" }, "image")).toMatchObject({ label: "Sorting", busy: true });
+  });
+
+  it("names the three busiest grids and counts the rest", () => {
+    const text = summaryText({
+      described: 0,
+      failed: 0,
+      suggested: 0,
+      stopped: false,
+      sorted: {
+        moved: [
+          ["Travel", 31],
+          ["Manga", 25],
+          ["Sports", 18],
+          ["Gaming", 4],
+          ["Sites", 2],
+        ],
+        left: 24,
+        grids: 3,
+        home: "Inbox",
+      },
+    });
+    expect(text).toBe("Sorted 80: Travel 31, Manga 25, Sports 18 and 2 more grids, 3 new grids to review, 24 left in Inbox");
+  });
+
+  it("leads with what was described when the run did both", () => {
+    expect(
+      summaryText({
+        described: 3,
+        failed: 1,
+        suggested: 0,
+        stopped: true,
+        sorted: { moved: [["Travel", 2]], left: 0, grids: 0, home: "Inbox" },
+      })
+    ).toBe("3 described, sorted 2: Travel 2, 1 failed (stopped)");
+  });
+});

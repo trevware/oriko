@@ -128,6 +128,8 @@ export interface OrikoSettings {
   describePreferLogin: boolean;
   /** Describes each clipping that arrives while the wall is open, a few seconds after it lands. */
   describeNew: boolean;
+  /** Describe goes on to sort the clips it described that are loose in home. */
+  describeSort: boolean;
   /** Full path to Claude Code, "" to discover it on PATH and in common installs. */
   claudePath: string;
   /** What Forget does when a Revisit is finished: the note to Obsidian's trash, or marked archived. */
@@ -167,6 +169,7 @@ export const DEFAULT_SETTINGS: OrikoSettings = {
   describeEngine: "",
   describePreferLogin: false,
   describeNew: false,
+  describeSort: false,
   claudePath: "",
   revisitForget: "trash",
 };

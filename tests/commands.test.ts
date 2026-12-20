@@ -32,6 +32,8 @@ const actions = {
   resetZoom: noop,
   describeUncategorized: noop,
   describeSelected: noop,
+  sortClips: noop,
+  toggleGridSuggestion: noop,
   stopDescribing: noop,
   retryDescribeFailed: noop,
   toggleSuggestion: noop,
@@ -547,6 +549,7 @@ const describing = (over: Partial<DescribeContext> = {}): DescribeContext => ({
   done: 0,
   total: 0,
   uncategorized: [],
+  sortable: [],
   failed: 0,
   review: null,
   ...over,
@@ -653,7 +656,8 @@ describe("describe commands", () => {
       { term: "projector", definition: "Projectors.", ticked: true },
       { term: "sponsored-ad", definition: "Paid promotions.", ticked: false },
     ],
-    counts: { labels: 1, clips: 1 },
+    grid: null,
+    counts: { labels: 1, grids: 0, clips: 1 },
     ...over,
   });
 
@@ -728,7 +732,7 @@ describe("describe commands", () => {
 
   it("offers the previous clip after the first, and no next on the last", () => {
     const ctx = context({
-      describe: describing({ review: reviewing({ position: 12, counts: { labels: 5, clips: 12 } }) }),
+      describe: describing({ review: reviewing({ position: 12, counts: { labels: 5, grids: 0, clips: 12 } }) }),
     });
     const rows = find(ctx, "describe:review")?.stage?.items() ?? [];
     expect(rows.map((r) => r.id)).toEqual([
@@ -850,5 +854,67 @@ describe("revisit commands", () => {
     arrows?.left();
     arrows?.right();
     expect(marks).toEqual(["forget", "keep"]);
+  });
+});
+
+describe("Sort in the palette", () => {
+  it("offers to sort home with its count, named as home is named, and hides it with nothing to sort", () => {
+    let sorted: string[] = [];
+    const ctx = context({
+      homeGrid: "Inbox",
+      describe: describing({ sortable: ["a.md", "b.md"] }),
+      actions: { ...actions, sortClips: (ids: string[]) => (sorted = ids) },
+    });
+    const row = find(ctx, "sort:home");
+    expect(row?.label).toBe("Sort Inbox into grids");
+    expect(row?.detail).toBe("2");
+    row?.run?.();
+    expect(sorted).toEqual(["a.md", "b.md"]);
+    expect(find(context({ describe: describing() }), "sort:home")).toBeUndefined();
+  });
+
+  it("hides the sort rows while a run is going", () => {
+    const ctx = context({ selection: ["a.md"], describe: describing({ running: true, sortable: ["a.md"] }) });
+    expect(find(ctx, "sort:home")).toBeUndefined();
+    expect(find(ctx, "sort:selected")).toBeUndefined();
+  });
+
+  it("sorts only the selected clips that are loose in home", () => {
+    let sorted: string[] = [];
+    const ctx = context({
+      selection: ["a.md", "filed.md", "b.md"],
+      describe: describing({ sortable: ["a.md", "b.md", "other.md"] }),
+      actions: { ...actions, sortClips: (ids: string[]) => (sorted = ids) },
+    });
+    const row = find(ctx, "sort:selected");
+    expect(row?.section).toBe("Selection");
+    expect(row?.detail).toBe("2");
+    row?.run?.();
+    expect(sorted).toEqual(["a.md", "b.md"]);
+    expect(find(context({ selection: ["filed.md"], describe: describing({ sortable: ["a.md"] }) }), "sort:selected")).toBeUndefined();
+  });
+
+  it("shows a clip's suggested grid as a row to tick, and counts moves in Apply", () => {
+    let toggled = "";
+    const review: ReviewView = {
+      position: 1,
+      total: 2,
+      path: "bowl.md",
+      terms: [],
+      grid: { name: "Recipes", icon: "utensils", ticked: false },
+      counts: { labels: 0, grids: 1, clips: 1 },
+    };
+    const ctx = context({
+      describe: describing({ review }),
+      actions: { ...actions, toggleGridSuggestion: (path: string) => (toggled = path) },
+    });
+    const rows = find(ctx, "describe:review")?.stage?.items() ?? [];
+    const grid = rows.find((r) => r.id === "describe:grid:Recipes");
+    expect(grid).toMatchObject({ label: "Move to Recipes", icon: "utensils", detail: "new grid", keepOpen: true });
+    grid?.run?.();
+    expect(toggled).toBe("bowl.md");
+    expect(rows.find((r) => r.id === "describe:apply")?.detail).toBe("0 labels · 1 move · 1 clip");
+    const ticked = find(context({ describe: describing({ review: { ...review, grid: { ...review.grid!, ticked: true } } }) }), "describe:review");
+    expect(ticked?.stage?.items().find((r) => r.id === "describe:grid:Recipes")?.detailIcon).toBe("check");
   });
 });

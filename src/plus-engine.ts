@@ -1,8 +1,9 @@
 import { requestUrl } from "obsidian";
-import { ActivationGate, PLUS_BASE, plusBody, plusOutcome, plusWait } from "./core/plus-engine";
+import { ActivationGate, PLUS_BASE, plusBody, plusOutcome, plusSortBody, plusSortOutcome, plusWait } from "./core/plus-engine";
 import type { PlusUsage } from "./core/plus-engine";
 import type { Depth, DescribeJob, EngineFailure, RunOutcome } from "./core/claude-engine";
 import type { DescribeEngine } from "./core/describe-run";
+import type { SortJob, SortOutcome, SortSetup } from "./core/sort-engine";
 
 /**
  * Power-Up's calls: Describe batches, and the account calls settings make
@@ -29,6 +30,8 @@ const ACCOUNT_TIMEOUT_MS = 20_000;
 
 /** No answer in time. The request may still be running on the server. */
 class NoAnswer extends Error {}
+
+type Failed = { ok: false; failure: EngineFailure; message: string };
 
 export class PlusAccount {
   constructor(private id: PlusIdentity) {}
@@ -138,35 +141,46 @@ export class OrikoPlusEngine implements DescribeEngine {
     this.gate = new ActivationGate(() => this.account.status());
   }
 
-  async run(jobs: DescribeJob[], vocabulary: string[], timeoutMs: number, depth: Depth): Promise<RunOutcome> {
+  run(jobs: DescribeJob[], vocabulary: string[], timeoutMs: number, depth: Depth): Promise<RunOutcome> {
+    return this.activated(() =>
+      this.send("/v1/describe", plusBody(jobs, vocabulary, depth), timeoutMs, plusOutcome)
+    );
+  }
+
+  sort(jobs: SortJob[], setup: SortSetup, timeoutMs: number): Promise<SortOutcome> {
+    return this.activated(() => this.send("/v1/sort", plusSortBody(jobs, setup), timeoutMs, plusSortOutcome));
+  }
+
+  /** Sends once the device is activated, and once more after activating if the server says it isn't. */
+  private async activated<O>(send: () => Promise<O | Failed | "not-activated">): Promise<O | Failed> {
     const ready = await this.gate.wait(this.license() ?? "");
     if (!ready.ok) return { ok: false, failure: ready.failure, message: ready.message };
-    const first = await this.describe(jobs, vocabulary, timeoutMs, depth);
+    const first = await send();
     if (first !== "not-activated") return first;
     // Deactivated since the check (removed elsewhere, say): activate, then try once more.
     this.gate.forget();
     const activated = await this.gate.wait(this.license() ?? "");
     if (!activated.ok) return { ok: false, failure: activated.failure, message: activated.message };
-    const second = await this.describe(jobs, vocabulary, timeoutMs, depth);
+    const second = await send();
     // Still settling on the server: waited out and tried again like a rate
     // limit, never retried clip by clip, which would only fail ten times over.
     return second === "not-activated" ? { ok: false, failure: "rate-limit", message: "Power-Up is still activating this device" } : second;
   }
 
-  private async describe(
-    jobs: DescribeJob[],
-    vocabulary: string[],
+  private async send<O>(
+    route: string,
+    body: unknown,
     timeoutMs: number,
-    depth: Depth
-  ): Promise<RunOutcome | "not-activated"> {
+    read: (status: number, body: unknown) => O | "not-activated"
+  ): Promise<O | Failed | "not-activated"> {
     let cancel: (error: Error) => void = () => undefined;
     const abort = new Promise<never>((_, reject) => {
       cancel = reject;
     });
     this.cancels.add(cancel);
     try {
-      const answer = await this.account.call("POST", "/v1/describe", plusBody(jobs, vocabulary, depth), plusWait(timeoutMs), abort);
-      return plusOutcome(answer.status, answer.body);
+      const answer = await this.account.call("POST", route, body, plusWait(timeoutMs), abort);
+      return read(answer.status, answer.body);
     } catch (error) {
       // Gone past the time limit, the batch may still be charged and finished
       // on the server: fail it, never retry its clips one by one.

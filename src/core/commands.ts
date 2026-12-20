@@ -105,6 +105,8 @@ export interface DescribeContext {
   total: number;
   /** Clippings with no categories and no caption, which the bulk run picks up. */
   uncategorized: string[];
+  /** Clippings loose in home that Sort would file. Empty when there are no grids to file onto. */
+  sortable: string[];
   /** Clippings the last run could not describe. */
   failed: number;
   /** The review on its current clip, or null when nothing is waiting. */
@@ -117,8 +119,10 @@ export interface ReviewView {
   total: number;
   path: string;
   terms: Array<{ term: string; definition: string; ticked: boolean }>;
-  /** Ticked labels on seen clips, and how many clips have been seen. */
-  counts: { labels: number; clips: number };
+  /** A new grid suggested for the clip, or null. */
+  grid: { name: string; icon: string; ticked: boolean } | null;
+  /** Ticked labels and grid moves on seen clips, and how many clips have been seen. */
+  counts: { labels: number; grids: number; clips: number };
 }
 
 /** What Revisit can offer on this wall. Null hides the row. */
@@ -168,6 +172,9 @@ export interface PaletteActions {
   resetZoom(): void;
   describeUncategorized(depth: Depth): void;
   describeSelected(ids: string[], depth: Depth): void;
+  /** Sorts these clips into grids, describing any with no caption first. */
+  sortClips(ids: string[]): void;
+  toggleGridSuggestion(path: string): void;
   stopDescribing(): void;
   retryDescribeFailed(): void;
   toggleSuggestion(path: string, term: string): void;
@@ -377,6 +384,19 @@ function selectionCommands(context: PaletteContext): PaletteCommand[] {
       keywords: `describe selected ${DESCRIBE_WORDS}`,
       stage: depthStage("Describe selected", selection, (depth) => actions.describeSelected(selection, depth)),
     });
+    const sortable = new Set(context.describe?.sortable ?? []);
+    const loose = selection.filter((id) => sortable.has(id));
+    if (loose.length > 0) {
+      items.push({
+        id: "sort:selected",
+        label: "Sort into grids",
+        icon: "corner-up-right",
+        section: "Selection",
+        detail: one ? undefined : String(loose.length),
+        keywords: `sort selected file grid auto organize ${DESCRIBE_WORDS}`,
+        run: () => actions.sortClips(loose),
+      });
+    }
   }
 
   items.push({
@@ -749,6 +769,19 @@ function reviewStage(review: ReviewView, actions: PaletteActions): PaletteStage 
         keepOpen: true,
         run: () => actions.toggleSuggestion(review.path, t.term),
       }));
+      const grid = review.grid;
+      if (grid) {
+        rows.push({
+          id: `describe:grid:${grid.name}`,
+          label: `Move to ${grid.name}`,
+          icon: grid.icon,
+          section: "Describe",
+          ...(grid.ticked ? { detailIcon: "check" } : { detail: "new grid" }),
+          keywords: `${grid.name} grid sort move`,
+          keepOpen: true,
+          run: () => actions.toggleGridSuggestion(review.path),
+        });
+      }
       let first = true;
       const after = (row: PaletteCommand): void => {
         rows.push({ ...row, divider: first });
@@ -781,7 +814,11 @@ function reviewStage(review: ReviewView, actions: PaletteActions): PaletteStage 
         label: "Apply",
         icon: "check-check",
         section: "Describe",
-        detail: `${count(review.counts.labels, "label", "labels")} · ${count(review.counts.clips, "clip", "clips")}`,
+        detail: [
+          count(review.counts.labels, "label", "labels"),
+          ...(review.counts.grids > 0 ? [count(review.counts.grids, "move", "moves")] : []),
+          count(review.counts.clips, "clip", "clips"),
+        ].join(" · "),
         run: () => actions.applySuggestions(),
       });
       rows.push(
@@ -854,6 +891,17 @@ function describeCommands(context: PaletteContext): PaletteCommand[] {
         stage: depthStage("Describe uncategorized", describe.uncategorized, (depth) =>
           actions.describeUncategorized(depth)
         ),
+      });
+    }
+    if (describe.sortable.length > 0) {
+      items.push({
+        id: "sort:home",
+        label: `Sort ${context.homeGrid} into grids`,
+        icon: "corner-up-right",
+        section: "Describe",
+        detail: String(describe.sortable.length),
+        keywords: `sort inbox home file grids auto organize tidy ${DESCRIBE_WORDS}`,
+        run: () => actions.sortClips(describe.sortable),
       });
     }
     if (describe.failed > 0) {

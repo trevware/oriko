@@ -7,9 +7,11 @@ import type { PendingStore } from "./core/describe";
 import { DescribeRunner } from "./core/describe-run";
 import type { DescribeEngine, DescribeWriter, RunRequest } from "./core/describe-run";
 import { describeLook, summaryText } from "./core/describing";
-import type { ClipStatus, RunSummary } from "./core/describing";
+import type { ClipStatus, RunProgress, RunSummary } from "./core/describing";
+import { GRID_ICONS } from "./core/grid-icons";
 import { domainOf, splitFrontmatter } from "./core/scan";
 import type { ClippingRecord } from "./core/scan";
+import type { GridRegistry } from "./core/sort";
 import { mediaFor } from "./describe-media";
 
 export type { DescribeWriter } from "./core/describe-run";
@@ -20,10 +22,16 @@ export type { DescribeWriter } from "./core/describe-run";
  * Every decision about a run is in core/describe-run.ts.
  */
 
+/** What Sort needs from the plugin: the grids as they stand, and whether Describe sorts afterwards. */
+export interface SortingDeps {
+  registry(): GridRegistry;
+  sortAfter(): boolean;
+}
+
 /** An open wall, which shows a run on its tiles and in its bottom bar. */
 export interface DescribeWatcher {
   status(path: string, status: ClipStatus): void;
-  progress(state: { done: number; total: number } | null): void;
+  progress(state: RunProgress | null): void;
   finished(summary: RunSummary): void;
 }
 
@@ -39,7 +47,7 @@ export class DescribeService {
   private watchers = new Set<DescribeWatcher>();
   /** Clips mid-step and the count, so a wall opened during a run catches up. */
   private live = new Map<string, ClipStatus>();
-  private state: { done: number; total: number } | null = null;
+  private state: RunProgress | null = null;
 
   constructor(
     private app: App,
@@ -47,7 +55,8 @@ export class DescribeService {
     private cacheDir: string,
     records: () => ClippingRecord[],
     private record: (path: string) => ClippingRecord | undefined,
-    private cache: () => MediaCache
+    private cache: () => MediaCache,
+    sorting: SortingDeps
   ) {
     this.runner = new DescribeRunner({
       engine,
@@ -56,6 +65,9 @@ export class DescribeService {
       records,
       save: (store) => this.save(store),
       wait: (ms) => new Promise((resolve) => window.setTimeout(resolve, ms)),
+      registry: () => sorting.registry(),
+      icons: GRID_ICONS,
+      sortAfter: () => sorting.sortAfter(),
       progress: (state) => this.progress(state),
       status: (path, status) => this.status(path, status),
       finished: (summary) => this.finished(summary),
@@ -93,10 +105,11 @@ export class DescribeService {
     };
   }
 
-  private progress(state: { done: number; total: number } | null): void {
+  private progress(state: RunProgress | null): void {
     this.state = state;
     for (const watcher of this.watchers) watcher.progress(state);
-    const text = state && this.watchers.size === 0 ? `Oriko: describing ${state.done} of ${state.total}…` : null;
+    const verb = state?.sorting ? "sorting" : "describing";
+    const text = state && this.watchers.size === 0 ? `Oriko: ${verb} ${state.done} of ${state.total}…` : null;
     if (text === null) {
       this.notice?.hide();
       this.notice = null;
@@ -141,8 +154,8 @@ export class DescribeService {
     };
   }
 
-  context(uncategorized: string[]): DescribeContext {
-    return this.runner.context(uncategorized);
+  context(uncategorized: string[], sortable: string[]): DescribeContext {
+    return this.runner.context(uncategorized, sortable);
   }
 
   /** A run is going. */
@@ -157,6 +170,11 @@ export class DescribeService {
     return this.runner.describe(paths, writer, request).finally(() => this.onIdle?.());
   }
 
+  /** Sorts the clips loose in home among `paths`, describing any with no caption first. */
+  sort(paths: string[], writer: DescribeWriter): Promise<void> {
+    return this.runner.sort(paths, writer).finally(() => this.onIdle?.());
+  }
+
   retryFailed(writer: DescribeWriter): Promise<void> {
     return this.runner.retryFailed(writer).finally(() => this.onIdle?.());
   }
@@ -167,6 +185,10 @@ export class DescribeService {
 
   toggle(path: string, term: string): void {
     this.runner.toggle(path, term);
+  }
+
+  toggleGrid(path: string): void {
+    this.runner.toggleGrid(path);
   }
 
   step(delta: 1 | -1): void {

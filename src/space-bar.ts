@@ -206,7 +206,7 @@ export class SpaceBar {
   }
 
   /** A run's progress, or null once it is over. */
-  setDescribeProgress(state: { done: number; total: number } | null): void {
+  setDescribeProgress(state: { done: number; total: number; sorting?: boolean } | null): void {
     window.clearTimeout(this.describeTimer);
     if (!state) {
       this.describe.addClass("is-hidden");
@@ -214,7 +214,7 @@ export class SpaceBar {
     }
     const fraction = Math.max(RING_MIN, state.total > 0 ? state.done / state.total : 0);
     this.describeRing.setAttribute("stroke-dashoffset", String(RING_LENGTH * (1 - fraction)));
-    this.describeText.setText(`Describing ${state.done} of ${state.total}`);
+    this.describeText.setText(`${state.sorting ? "Sorting" : "Describing"} ${state.done} of ${state.total}`);
     this.describe.removeClass("is-hidden", "is-finished", "is-leaving");
   }
 

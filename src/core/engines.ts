@@ -1,4 +1,5 @@
 import type { Depth, DescribeJob, RunOutcome } from "./claude-engine";
+import type { SortJob, SortOutcome, SortSetup } from "./sort-engine";
 import type { DescribeEngine } from "./describe-run";
 
 /**
@@ -66,6 +67,10 @@ export class SwitchingEngine implements DescribeEngine {
 
   run(jobs: DescribeJob[], vocabulary: string[], timeoutMs: number, depth: Depth): Promise<RunOutcome> {
     return this.engines[this.choose()].run(jobs, vocabulary, timeoutMs, depth);
+  }
+
+  sort(jobs: SortJob[], setup: SortSetup, timeoutMs: number): Promise<SortOutcome> {
+    return this.engines[this.choose()].sort(jobs, setup, timeoutMs);
   }
 
   cancelAll(): void {

@@ -1,6 +1,7 @@
 import type { Proposal } from "./claude-engine";
 import { retainPending } from "./describe";
 import type { PendingStore, ReviewWrite } from "./describe";
+import type { GridProposal } from "./sort";
 
 /**
  * The review, clip by clip: which clip is on show, which of its suggested
@@ -12,25 +13,43 @@ import type { PendingStore, ReviewWrite } from "./describe";
 export interface ReviewClip {
   path: string;
   terms: Proposal[];
+  /** A new grid Sort suggested for it, or null. */
+  grid: GridProposal | null;
 }
 
-/** Each clip waiting for review once, with its suggestions, in first-suggested order. */
+/** A suggested grid's clip, approved: the grid to make and the clip to move onto it. */
+export interface ReviewMove {
+  path: string;
+  name: string;
+  icon: string;
+}
+
+/**
+ * Each clip waiting for review once, with its suggestions, in first-suggested
+ * order: clips with suggested labels first, then those waiting only on a grid.
+ */
 export function reviewClips(store: PendingStore): ReviewClip[] {
-  const clips = new Map<string, Proposal[]>();
-  for (const t of store.terms) {
-    for (const path of t.paths) {
-      let terms = clips.get(path);
-      if (!terms) {
-        terms = [];
-        clips.set(path, terms);
-      }
-      terms.push({ term: t.term, definition: t.definition });
+  const clips = new Map<string, ReviewClip>();
+  const clip = (path: string): ReviewClip => {
+    let found = clips.get(path);
+    if (!found) {
+      found = { path, terms: [], grid: null };
+      clips.set(path, found);
     }
+    return found;
+  };
+  for (const t of store.terms) {
+    for (const path of t.paths) clip(path).terms.push({ term: t.term, definition: t.definition });
   }
-  return [...clips.entries()].map(([path, terms]) => ({ path, terms }));
+  for (const g of store.grids) {
+    for (const path of g.paths) clip(path).grid = { name: g.name, icon: g.icon };
+  }
+  return [...clips.values()];
 }
 
 const pair = (path: string, term: string): string => `${path}\u0000${term}`;
+/** A grid's tick, kept apart from any label that could share its name. */
+const gridPair = (path: string, name: string): string => `${path}\u0000\u0001${name}`;
 
 export class ReviewSession {
   readonly clips: ReviewClip[];
@@ -46,6 +65,9 @@ export class ReviewSession {
       if (previous.reviewed.has(clip.path)) this.reviewed.add(clip.path);
       for (const t of clip.terms) {
         if (previous.ticks.has(pair(clip.path, t.term))) this.ticks.add(pair(clip.path, t.term));
+      }
+      if (clip.grid && previous.ticks.has(gridPair(clip.path, clip.grid.name))) {
+        this.ticks.add(gridPair(clip.path, clip.grid.name));
       }
     }
     const at = previous.current()?.path;
@@ -87,15 +109,49 @@ export class ReviewSession {
     return this.ticks.has(pair(path, term));
   }
 
+  /** Ticks or unticks moving the clip onto its suggested grid. */
+  toggleGrid(path: string): void {
+    const grid = this.clips.find((c) => c.path === path)?.grid;
+    if (!grid) return;
+    const key = gridPair(path, grid.name);
+    if (this.ticks.has(key)) this.ticks.delete(key);
+    else this.ticks.add(key);
+  }
+
+  isGridTicked(path: string): boolean {
+    const grid = this.clips.find((c) => c.path === path)?.grid;
+    return grid ? this.ticks.has(gridPair(path, grid.name)) : false;
+  }
+
   ticked(path: string): string[] {
     const clip = this.clips.find((c) => c.path === path);
     return clip ? clip.terms.filter((t) => this.isTicked(path, t.term)).map((t) => t.term) : [];
   }
 
-  /** Ticked labels on seen clips, and how many clips have been seen. */
-  counts(): { labels: number; clips: number } {
+  /** Ticked labels and grid moves on seen clips, and how many clips have been seen. */
+  counts(): { labels: number; grids: number; clips: number } {
     const seen = this.clips.filter((clip) => this.reviewed.has(clip.path));
-    return { labels: seen.reduce((n, clip) => n + this.ticked(clip.path).length, 0), clips: seen.length };
+    return {
+      labels: seen.reduce((n, clip) => n + this.ticked(clip.path).length, 0),
+      grids: seen.filter((clip) => this.isGridTicked(clip.path)).length,
+      clips: seen.length,
+    };
+  }
+
+  /**
+   * The approved grid moves: each seen clip whose suggested grid is ticked.
+   * `movable` answers whether the clip may still be moved, which it may not
+   * once it is gone or someone has filed it by hand since; those are skipped.
+   */
+  moves(movable: (path: string) => boolean): { moves: ReviewMove[]; skipped: number } {
+    const moves: ReviewMove[] = [];
+    let skipped = 0;
+    for (const clip of this.clips) {
+      if (!clip.grid || !this.reviewed.has(clip.path) || !this.isGridTicked(clip.path)) continue;
+      if (movable(clip.path)) moves.push({ path: clip.path, name: clip.grid.name, icon: clip.grid.icon });
+      else skipped++;
+    }
+    return { moves, skipped };
   }
 
   /**

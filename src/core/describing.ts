@@ -13,6 +13,7 @@ import type { FrontmatterWrite } from "./editable";
 export type ClipStatus =
   | { step: "preparing" }
   | { step: "describing" }
+  | { step: "sorting" }
   | { step: "labelled"; added: string[]; review: number }
   | { step: "failed" }
   | { step: "cleared" };
@@ -51,6 +52,8 @@ export function describeLook(status: ClipStatus, kind: string): DescribeLook | n
         : look("image", "Reading picture", { busy: true });
     case "describing":
       return look("sparkles", "Describing", { busy: true, sweep: true });
+    case "sorting":
+      return look("corner-up-right", "Sorting", { busy: true });
     case "labelled":
       if (status.review > 0) {
         return look("list-checks", `${status.review} to review`, { labels: status.added, holdMs: NOTICE_MS });
@@ -74,22 +77,66 @@ export function addedLabels(before: readonly string[], write: FrontmatterWrite):
   return after.filter((term) => !had.has(term));
 }
 
+/** How far a run has got. A run that sorts counts its sorting on its own, once describing is done. */
+export interface RunProgress {
+  done: number;
+  total: number;
+  sorting?: boolean;
+}
+
+/** What a run's sort phase did. */
+export interface SortSummary {
+  /** Clips moved per grid, most first. */
+  moved: Array<[string, number]>;
+  /** Clips that stayed in home, including those waiting on a suggested grid. */
+  left: number;
+  /** Distinct new grids suggested. */
+  grids: number;
+  /** Home's name, as the closing line says it. */
+  home: string;
+}
+
 export interface RunSummary {
   described: number;
   failed: number;
   /** Distinct new terms the run suggested. */
   suggested: number;
   stopped: boolean;
+  /** Present when the run sorted. */
+  sorted?: SortSummary;
 }
 
 function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 
+/** How many grids are named outright before the rest are counted. */
+const NAMED_GRIDS = 3;
+
+/** The sort's part of the closing line: "sorted 42: Travel 12, Manga 9 and 5 more grids". */
+function sortedText(sorted: SortSummary): string[] {
+  const total = sorted.moved.reduce((n, [, count]) => n + count, 0);
+  const parts: string[] = [];
+  if (total === 0) {
+    parts.push("nothing sorted");
+  } else {
+    const named = sorted.moved.slice(0, NAMED_GRIDS).map(([grid, count]) => `${grid} ${count}`);
+    const more = sorted.moved.length - NAMED_GRIDS;
+    const list = more > 0 ? `${named.join(", ")} and ${plural(more, "more grid", "more grids")}` : named.join(", ");
+    parts.push(`sorted ${total}: ${list}`);
+  }
+  if (sorted.grids > 0) parts.push(`${plural(sorted.grids, "new grid", "new grids")} to review`);
+  if (sorted.left > 0) parts.push(`${sorted.left} left in ${sorted.home}`);
+  return parts;
+}
+
 /** The run's closing line, as the wall's progress pill and a notice both say it. */
 export function summaryText(summary: RunSummary): string {
-  const parts = [`${summary.described} described`];
+  const parts: string[] = [];
+  if (summary.described > 0 || !summary.sorted) parts.push(`${summary.described} described`);
+  if (summary.sorted) parts.push(...sortedText(summary.sorted));
   if (summary.failed > 0) parts.push(`${summary.failed} failed`);
   if (summary.suggested > 0) parts.push(`${plural(summary.suggested, "category", "categories")} to review`);
-  return `${parts.join(", ")}${summary.stopped ? " (stopped)" : ""}`;
+  const line = parts.join(", ");
+  return `${line.charAt(0).toUpperCase()}${line.slice(1)}${summary.stopped ? " (stopped)" : ""}`;
 }
