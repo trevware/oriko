@@ -82,6 +82,9 @@ import {
 } from "./core/spaces";
 import type { GridSpace, PlacedGrid } from "./core/spaces";
 import { sortTargets, sortablePaths } from "./core/sort";
+import { emptyWall } from "./core/empty-wall";
+import type { EmptyAction } from "./core/empty-wall";
+import { EmptyWallPanel } from "./empty-wall-panel";
 import type { GridRegistry } from "./core/sort";
 import { BUILDING_PREFIX, buildTiles, buildingTile, colorSource, previewOf } from "./core/tile";
 import { colorDot, isBroadColor, isHexColor } from "./core/colors";
@@ -275,6 +278,7 @@ export class OrikoView extends ItemView {
     };
 
     this.grid = new GridRenderer(this.app, this.contentEl);
+    this.emptyWall = new EmptyWallPanel(this.contentEl, (action) => this.emptyAction(action));
     this.grid.setDensity(this.look().tileSize);
     this.grid.setTileSlots(this.tileSlots());
     this.playback = new PlaybackController(this.grid.viewportEl, this.look().autoplayVideo);
@@ -869,6 +873,8 @@ export class OrikoView extends ItemView {
 
   async onClose(): Promise<void> {
     this.cancelRefresh();
+    this.emptyWall?.destroy();
+    this.emptyWall = null;
     if (this.onGridKey) document.removeEventListener("keydown", this.onGridKey, true);
     this.onGridKey = null;
     this.palette?.close();
@@ -1653,11 +1659,43 @@ export class OrikoView extends ItemView {
           .filter((f) => f.members.length > 0);
     this.grid?.setFolders(folders);
     this.grid?.setTiles(shown, options);
+    this.showEmpty(shown.length + folders.length, filter);
     // The same list, so a filter narrows both and neither can drift.
   }
 
   /** The grid's tiles before filtering, which is what the facets count. */
   private facets: TileModel[] = [];
+
+  private emptyWall: EmptyWallPanel | null = null;
+
+  /** The empty state for what is on the wall now, or none when anything is. */
+  private showEmpty(shown: number, filter: FilterState): void {
+    const space = this.activeGrid();
+    const folder = this.openFolder
+      ? this.plugin.settings.folders.find((f) => f.name === this.openFolder && f.grid === this.folderGridKey())
+      : undefined;
+    this.emptyWall?.show(
+      emptyWall({
+        shown,
+        held: this.facets.length + this.folderTiles.length,
+        total: this.plugin.index.records().length,
+        scanned: this.plugin.index.ready,
+        filtered: !isFilterEmpty(filter),
+        grid: { name: space.name, icon: space.icon, smart: isSmartGrid(space), rules: space.rules },
+        home: this.plugin.settings.homeGridName,
+        folder: folder ? { name: folder.name, icon: folder.icon } : null,
+        defs: this.defs(),
+        mobile: Platform.isMobile,
+      })
+    );
+  }
+
+  private emptyAction(action: EmptyAction): void {
+    if (action === "clip") void this.plugin.clipFromClipboard();
+    else if (action === "edit-rules") this.editActiveGrid();
+    else if (action === "clear-filters") this.setFilter(emptyFilter());
+    else this.leaveFolder();
+  }
 
   /**
    * The facets on offer, rebuilt from settings on each read. The list is four
