@@ -363,6 +363,7 @@ export class OrikoView extends ItemView {
       onFilter: (x, y) => this.openFilter(x, y),
       onBack: () => this.leaveFolder(),
       onDescribe: () => this.palette?.open(),
+      onReview: () => this.palette?.openStage("describe:review"),
     });
     this.spaceBar.setActive(this.activeGrid());
     this.unwatchDescribe = this.plugin.describer.watch({
@@ -376,6 +377,7 @@ export class OrikoView extends ItemView {
         this.actionBar?.setDescribable(offersDescribe(this.describeContext()));
       },
       finished: (summary) => this.spaceBar?.finishDescribe(summaryText(summary)),
+      pending: () => this.spaceBar?.setReview(this.describeContext()?.review?.total ?? 0),
     });
     this.watchBottomInset();
 

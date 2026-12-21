@@ -42,6 +42,7 @@ import {
   sortTargets,
 } from "./sort";
 import type { GridRegistry } from "./sort";
+import { iconForName } from "./icon-for-name";
 import type { RawSort, SortJob, SortOutcome, SortSetup } from "./sort-engine";
 
 /**
@@ -501,14 +502,17 @@ export class DescribeRunner {
     this.review().toggleGrid(path);
   }
 
-  /** Moves the review's clip onto a grid typed in the review: an existing one keeps its icon, a new one gets the first. */
+  /** Moves the review's clip onto a grid typed in the review: an existing one keeps its icon, a new one gets one from its name. */
   pickGrid(path: string, name: string): void {
     const trimmed = name.trim();
     if (!trimmed) return;
     const existing = this.deps.registry().grids.find((grid) => grid.name.toLowerCase() === trimmed.toLowerCase());
     const suggested = this.review().clips.find((clip) => clip.path === path)?.grid;
     const icon =
-      existing?.icon ?? (suggested && suggested.name === trimmed ? suggested.icon : (this.deps.icons[0] ?? "layout-grid"));
+      existing?.icon ??
+      (suggested && suggested.name === trimmed
+        ? suggested.icon
+        : (iconForName(trimmed, this.deps.icons) ?? this.deps.icons[0] ?? "layout-grid"));
     this.review().pick(path, { name: existing?.name ?? trimmed, icon });
   }
 

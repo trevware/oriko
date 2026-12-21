@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Sort moves clips from your home grid onto the grids they belong on.** Choose Sort Clippings into grids from ⌘K (the row carries your home grid's name) and each loose clip goes onto the grid it fits, and into one of that grid's folders when one fits, judged by what each grid already holds. A clip that fits nowhere stays where it is, and the whole sort is one undo.
+- **A Review button shows when there's something to look at.** When Sort or Describe leaves suggestions waiting, a Review pill appears beside the grid switcher with how many clips are waiting. Click it to go straight to the review.
+- **New grids get an icon from their name.** Type Books, Recipes or Music and the icon follows along until you pick one yourself. It works in the New grid and New folder sheets, and for grid names you type in the review.
 - **Each clip shows where it's going.** While Sort works, a clip's pill says which grid it's moving to before it leaves the wall. Clips that stay say why: a new grid to review, or no grid that fits.
 - **Sort can suggest new grids.** When a group of clips fits none of your grids, Sort suggests one, and it waits in Review suggestions beside suggested labels. Tick it on the clips you want there, and Apply makes the grid and moves them.
 - **Describe can sort as it goes.** Turn on Settings → Oriko → Sort into grids after describing and every clip Describe labels is filed too, new clippings included. Clips you've put in a grid or a folder yourself are never moved.

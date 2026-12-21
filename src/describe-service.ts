@@ -33,6 +33,8 @@ export interface DescribeWatcher {
   status(path: string, status: ClipStatus): void;
   progress(state: RunProgress | null): void;
   finished(summary: RunSummary): void;
+  /** The waiting suggestions changed: a run added some, or a review applied or discarded them. */
+  pending(): void;
 }
 
 const STORE_FILE = "describe.json";
@@ -91,6 +93,7 @@ export class DescribeService {
 
   private async save(store: PendingStore): Promise<void> {
     await this.app.vault.adapter.write(this.storePath(), JSON.stringify(store));
+    for (const watcher of this.watchers) watcher.pending();
   }
 
   /** Shows a run on a wall until it is closed; returns the way to stop watching. */
@@ -100,6 +103,7 @@ export class DescribeService {
     this.notice = null;
     if (this.state) watcher.progress(this.state);
     for (const [path, status] of this.live) watcher.status(path, status);
+    watcher.pending();
     return () => {
       this.watchers.delete(watcher);
     };

@@ -7,8 +7,14 @@ import { validateFolderName } from "./core/folders";
 import type { FolderSpace } from "./core/folders";
 import type { GridSpace } from "./core/spaces";
 import { GRID_ICONS, ICON_GROUPS } from "./core/grid-icons";
+import { iconForName } from "./core/icon-for-name";
 
 export { GRID_ICONS, ICON_GROUPS };
+
+/** The swatch a name suggests: its icon from the word list, or the plain grid icon for a name it doesn't know. */
+function followName(name: string): number {
+  return Math.max(0, GRID_ICONS.indexOf(iconForName(name, GRID_ICONS) ?? GRID_ICONS[0]));
+}
 
 /** The swatch rows for the icon picker, each group captioned on its first. */
 function iconRows(): SheetRow[] {
@@ -308,6 +314,9 @@ function gridEditorScreen(
     value: grid.name,
     filters: false,
     active: Math.max(0, GRID_ICONS.indexOf(grid.icon)),
+    // A new grid's icon follows its name until one is picked; an existing
+    // grid's icon was chosen already and stays put.
+    follow: creating ? followName : undefined,
     hints: EDIT_HINTS,
     // A grid of swatches, not a list: the icons are one value being chosen,
     // and as rows the chosen one had nowhere to show itself.
@@ -725,6 +734,7 @@ function folderEditorScreen(
     value: folder.name,
     filters: false,
     active: Math.max(0, GRID_ICONS.indexOf(folder.icon)),
+    follow: creating ? followName : undefined,
     hints: EDIT_HINTS,
     layout: "swatches",
     columns: SWATCH_COLUMNS,

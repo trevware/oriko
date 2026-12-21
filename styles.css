@@ -2081,6 +2081,39 @@
   display: none;
 }
 
+/* Suggestions waiting, beside the switcher: the run pill's shape, with the
+   review's icon and how many clips are waiting. */
+.pg-spacebar button.pg-space-review {
+  gap: 8px;
+  height: 38px;
+  padding: 0 14px 0 12px;
+  border-radius: 19px;
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  animation: pg-building-pop 260ms cubic-bezier(0.22, 0.9, 0.28, 1.2);
+}
+
+.pg-spacebar button.pg-space-review.is-hidden {
+  display: none;
+}
+
+.pg-space-review-icon {
+  display: flex;
+  align-items: center;
+}
+
+.pg-space-review-icon .svg-icon {
+  width: 16px;
+  height: 16px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pg-spacebar button.pg-space-review {
+    animation: none;
+  }
+}
+
 .pg-spacebar button.pg-space-describe.is-leaving {
   opacity: 0;
 }

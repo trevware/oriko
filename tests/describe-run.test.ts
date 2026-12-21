@@ -1102,3 +1102,19 @@ describe("DescribeRunner: what a sort shows on each tile", () => {
     expect(steps.slice(-2)).toEqual(["filed:a.md", "failed:a.md"]);
   });
 });
+
+describe("DescribeRunner: icons for grids typed in the review", () => {
+  it("gives a typed new grid the icon its name asks for", async () => {
+    const h = harness({
+      extra: [{ ...rec("a.md"), properties: { caption: ["About a."] } }],
+      grids: [{ name: "Travel", icon: "plane" }],
+      sort: async (jobs) => ({ ok: true, results: [sorted(jobs[0].id, { grid: "", new_grid: "Desserts", icon: "layout-grid" })] }),
+    });
+    await h.runner.sort(["a.md"], h.writer);
+    h.runner.pickGrid("a.md", "Cooking");
+    expect(h.runner.context([]).review?.grid).toMatchObject({ name: "Cooking", icon: "utensils", exists: false });
+    h.runner.shown();
+    await h.runner.apply(h.writer);
+    expect(h.grids.find((g) => g.name === "Cooking")?.icon).toBe("utensils");
+  });
+});
