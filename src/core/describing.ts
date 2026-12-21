@@ -13,6 +13,13 @@ import type { FrontmatterWrite } from "./editable";
 export type ClipStatus =
   | { step: "preparing" }
   | { step: "describing" }
+  | { step: "sorting" }
+  /** Sort moved it: the pill names where it went, then the tile leaves the wall. */
+  | { step: "filed"; grid: string; folder: string; icon: string }
+  /** Sort suggested a new grid for it, waiting in the review. */
+  | { step: "suggested"; grid: string; icon: string }
+  /** Sort found no grid for it; it waits in the review. */
+  | { step: "unsorted" }
   | { step: "labelled"; added: string[]; review: number }
   | { step: "failed" }
   | { step: "cleared" };
@@ -28,9 +35,13 @@ export interface DescribeLook {
   labels: string[];
   /** How long a landed pill stays before it fades, or 0 while work goes on. */
   holdMs: number;
+  /** After the hold the tile leaves the wall, as a moved clip does, instead of only losing its pill. */
+  departs: boolean;
 }
 
 const LANDED_MS = 1800;
+/** Long enough to read where a sorted clip went before it leaves the wall. */
+const FILED_MS = 1100;
 /** A clip with suggestions waiting, or one that failed, is worth a longer look. */
 const NOTICE_MS = 3200;
 
@@ -42,6 +53,7 @@ export function describeLook(status: ClipStatus, kind: string): DescribeLook | n
     sweep: false,
     labels: [],
     holdMs: 0,
+    departs: false,
     ...over,
   });
   switch (status.step) {
@@ -51,6 +63,18 @@ export function describeLook(status: ClipStatus, kind: string): DescribeLook | n
         : look("image", "Reading picture", { busy: true });
     case "describing":
       return look("sparkles", "Describing", { busy: true, sweep: true });
+    case "sorting":
+      // Claude has it, as with Describe, so the same light crosses the card.
+      return look("corner-up-right", "Sorting", { busy: true, sweep: true });
+    case "filed":
+      return look(status.icon, status.folder ? `${status.grid} › ${status.folder}` : status.grid, {
+        holdMs: FILED_MS,
+        departs: true,
+      });
+    case "suggested":
+      return look(status.icon || "list-checks", `Suggests ${status.grid}`, { holdMs: NOTICE_MS });
+    case "unsorted":
+      return look("list-checks", "No grid fits", { holdMs: NOTICE_MS });
     case "labelled":
       if (status.review > 0) {
         return look("list-checks", `${status.review} to review`, { labels: status.added, holdMs: NOTICE_MS });
@@ -74,22 +98,52 @@ export function addedLabels(before: readonly string[], write: FrontmatterWrite):
   return after.filter((term) => !had.has(term));
 }
 
+/** How far a run has got. A run that sorts counts its sorting on its own, once describing is done. */
+export interface RunProgress {
+  done: number;
+  total: number;
+  sorting?: boolean;
+}
+
+/** What a run's sort phase did. */
+export interface SortSummary {
+  /** Clips moved per grid, most first. */
+  moved: Array<[string, number]>;
+  /** Clips that stayed in home, including those waiting on a suggested grid. */
+  left: number;
+  /** Distinct new grids suggested. */
+  grids: number;
+  /** Home's name, as the closing line says it. */
+  home: string;
+}
+
 export interface RunSummary {
   described: number;
   failed: number;
   /** Distinct new terms the run suggested. */
   suggested: number;
   stopped: boolean;
+  /** Present when the run sorted. */
+  sorted?: SortSummary;
 }
 
 function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 
+/** The sort's part of the closing line: how many it moved, and nothing more. */
+function sortedText(sorted: SortSummary): string {
+  const total = sorted.moved.reduce((n, [, count]) => n + count, 0);
+  return total === 0 ? "nothing sorted" : `sorted ${total}`;
+}
+
 /** The run's closing line, as the wall's progress pill and a notice both say it. */
 export function summaryText(summary: RunSummary): string {
-  const parts = [`${summary.described} described`];
+  const parts: string[] = [];
+  if (summary.described > 0 || !summary.sorted) parts.push(`${summary.described} described`);
+  if (summary.sorted) parts.push(sortedText(summary.sorted));
   if (summary.failed > 0) parts.push(`${summary.failed} failed`);
   if (summary.suggested > 0) parts.push(`${plural(summary.suggested, "category", "categories")} to review`);
-  return `${parts.join(", ")}${summary.stopped ? " (stopped)" : ""}`;
+  const line = parts.join(", ");
+  return `${line.charAt(0).toUpperCase()}${line.slice(1)}${summary.stopped ? " (stopped)" : ""}`;
 }

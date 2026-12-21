@@ -5,7 +5,11 @@ import {
   PLUS_IMAGE_MAX,
   PLUS_LIMITS,
   PLUS_PAGE,
+  PLUS_SORT_LIMITS,
+  PLUS_SORT_PROTOCOL,
   plusBody,
+  plusSortBody,
+  plusSortOutcome,
   plusWait,
   plusOutcome,
   installLabel,
@@ -246,5 +250,63 @@ describe("installLabel", () => {
   it("names the device by platform and vault, within the server's limit", () => {
     expect(installLabel("macOS", "Aegis")).toBe("macOS · Aegis");
     expect(installLabel("macOS", "x".repeat(200)).length).toBeLessThanOrEqual(100);
+  });
+});
+
+describe("Power-Up sort batches", () => {
+  const sortJob = (id: number) => ({
+    id,
+    path: `Clippings/${id}.md`,
+    title: "Ramen",
+    domain: "youtube.com",
+    categories: ["food"],
+    caption: "A bowl of ramen.",
+    mediaText: "x".repeat(PLUS_SORT_LIMITS.mediaText + 10),
+  });
+  const setup = {
+    destinations: [
+      {
+        name: "Travel",
+        count: 3,
+        labels: ["travel"],
+        examples: Array.from({ length: 8 }, () => "e".repeat(300)),
+        folders: [{ name: "Japan", examples: ["A shrine."] }],
+      },
+    ],
+    taken: ["Inbox"],
+    icons: ["star"],
+    suggested: ["Recipes"],
+  };
+
+  it("sends the sort protocol and keeps every note's path on the device", () => {
+    const body = plusSortBody([sortJob(0)], setup);
+    expect(body.protocol).toBe(PLUS_SORT_PROTOCOL);
+    expect(JSON.stringify(body)).not.toContain("Clippings/");
+    expect(body.setup.taken).toEqual(["Inbox"]);
+    expect(body.setup.suggested).toEqual(["Recipes"]);
+  });
+
+  it("keeps to the server's caps", () => {
+    const body = plusSortBody(
+      Array.from({ length: PLUS_SORT_LIMITS.jobs + 5 }, (_, i) => sortJob(i)),
+      setup
+    );
+    expect(body.jobs).toHaveLength(PLUS_SORT_LIMITS.jobs);
+    expect(body.jobs[0].mediaText).toHaveLength(PLUS_SORT_LIMITS.mediaText);
+    expect(body.setup.destinations[0].examples).toHaveLength(PLUS_SORT_LIMITS.examples);
+    expect(body.setup.destinations[0].examples[0]).toHaveLength(PLUS_SORT_LIMITS.example);
+  });
+
+  it("reads the server's answer, its refusals, and a device to activate", () => {
+    expect(plusSortOutcome(200, { results: [{ id: 0, grid: "Travel", folder: "", new_grid: "", icon: "" }] })).toEqual({
+      ok: true,
+      results: [{ id: 0, grid: "Travel", folder: "", new_grid: "", icon: "" }],
+    });
+    expect(plusSortOutcome(402, { error: "allowance-used", message: "Used up" })).toEqual({
+      ok: false,
+      failure: "allowance-used",
+      message: "Used up",
+    });
+    expect(plusSortOutcome(403, { error: "not-activated" })).toBe("not-activated");
   });
 });

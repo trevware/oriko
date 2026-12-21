@@ -7,6 +7,10 @@ const fake = (name: string, log: string[]): DescribeEngine => ({
     log.push(`run:${name}`);
     return { ok: true, results: [] };
   },
+  sort: async () => {
+    log.push(`sort:${name}`);
+    return { ok: true, results: [] };
+  },
   cancelAll: () => log.push(`cancel:${name}`),
 });
 

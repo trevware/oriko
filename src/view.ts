@@ -78,8 +78,14 @@ import {
   isSmartGrid,
   membersOf,
   orderedGrids,
+  validateGridName,
 } from "./core/spaces";
 import type { GridSpace, PlacedGrid } from "./core/spaces";
+import { sortTargets, sortablePaths } from "./core/sort";
+import { emptyWall } from "./core/empty-wall";
+import type { EmptyAction } from "./core/empty-wall";
+import { EmptyWallPanel } from "./empty-wall-panel";
+import type { GridRegistry } from "./core/sort";
 import { BUILDING_PREFIX, buildTiles, buildingTile, colorSource, previewOf } from "./core/tile";
 import { colorDot, isBroadColor, isHexColor } from "./core/colors";
 import { advance } from "./core/building";
@@ -92,11 +98,14 @@ import { needsDescribing } from "./core/describe";
 import type { FrontmatterWrite } from "./core/editable";
 import type { DescribeWriter } from "./describe-service";
 import { summaryText } from "./core/describing";
+import type { ClipStatus } from "./core/describing";
 import type { ClipMedia } from "./clip-panel";
 
 
 export const VIEW_TYPE_GRID = "oriko";
 
+/** The longest a sorted clip is kept on the wall for its pill, should the wall never let it go. */
+const DEPART_LIMIT_MS = 8000;
 /** Dash and gap for the drop frame, in pixels, before they are rounded to fit
     the perimeter. Small: the frame is the size of the pane, and dashes big
     enough to count read as a barber's pole rather than a border. */
@@ -272,6 +281,8 @@ export class OrikoView extends ItemView {
     };
 
     this.grid = new GridRenderer(this.app, this.contentEl);
+    this.grid.onDeparted = (id) => this.departed(id);
+    this.emptyWall = new EmptyWallPanel(this.contentEl, (action) => this.emptyAction(action));
     this.grid.setDensity(this.look().tileSize);
     this.grid.setTileSlots(this.tileSlots());
     this.playback = new PlaybackController(this.grid.viewportEl, this.look().autoplayVideo);
@@ -352,16 +363,21 @@ export class OrikoView extends ItemView {
       onFilter: (x, y) => this.openFilter(x, y),
       onBack: () => this.leaveFolder(),
       onDescribe: () => this.palette?.open(),
+      onReview: () => this.palette?.openStage("describe:review"),
     });
     this.spaceBar.setActive(this.activeGrid());
     this.unwatchDescribe = this.plugin.describer.watch({
-      status: (path, status) => this.grid?.setDescribeStatus(path, status),
+      status: (path, status) => {
+        this.noteDeparture(path, status);
+        this.grid?.setDescribeStatus(path, status);
+      },
       progress: (state) => {
         this.spaceBar?.setDescribeProgress(state);
         this.grid?.setDescribeRun(state !== null);
         this.actionBar?.setDescribable(offersDescribe(this.describeContext()));
       },
       finished: (summary) => this.spaceBar?.finishDescribe(summaryText(summary)),
+      pending: () => this.spaceBar?.setReview(this.describeContext()?.review?.total ?? 0),
     });
     this.watchBottomInset();
 
@@ -866,6 +882,10 @@ export class OrikoView extends ItemView {
 
   async onClose(): Promise<void> {
     this.cancelRefresh();
+    for (const leaving of this.departing.values()) window.clearTimeout(leaving.timer);
+    this.departing.clear();
+    this.emptyWall?.destroy();
+    this.emptyWall = null;
     if (this.onGridKey) document.removeEventListener("keydown", this.onGridKey, true);
     this.onGridKey = null;
     this.palette?.close();
@@ -1036,7 +1056,23 @@ export class OrikoView extends ItemView {
   /** What Describe can offer on this device right now, or null where it is off or not ready. */
   private describeContext(): DescribeContext | null {
     if (!this.plugin.describeAvailable()) return null;
-    return this.plugin.describer.context(needsDescribing(this.plugin.index.records()).map((r) => r.path));
+    const records = this.plugin.index.records();
+    return this.plugin.describer.context(
+      needsDescribing(records).map((r) => r.path),
+      this.sortableClips(records)
+    );
+  }
+
+  /** The grids and folders, as Sort reads them. */
+  private registry(): GridRegistry {
+    const settings = this.plugin.settings;
+    return { home: settings.homeGridName, grids: settings.grids, folders: settings.folders };
+  }
+
+  /** Clips loose in home that Sort could file, or none when there is no grid to file them onto. */
+  private sortableClips(records: ClippingRecord[]): string[] {
+    const registry = this.registry();
+    return sortTargets(registry).length > 0 ? sortablePaths(records, registry) : [];
   }
 
   /** New arrivals, described as Describe uncategorized would describe them. */
@@ -1405,14 +1441,7 @@ export class OrikoView extends ItemView {
     // is still eligible for a smart grid, and would be missing from it if the
     // rules only ever saw the grid it happened to be filed in.
     const tiles = buildTiles(
-      smart
-        ? this.plugin.index.records()
-        : filterByGrid(
-            this.plugin.index.records(),
-            space.name,
-            this.plugin.settings.homeGridName,
-            this.registered()
-          ),
+      smart ? this.plugin.index.records() : this.wallRecords(space.name),
       this.plugin.archiver.cache,
       this.unloadable,
       this.looks()
@@ -1634,11 +1663,82 @@ export class OrikoView extends ItemView {
           .filter((f) => f.members.length > 0);
     this.grid?.setFolders(folders);
     this.grid?.setTiles(shown, options);
+    this.showEmpty(shown.length + folders.length, filter);
     // The same list, so a filter narrows both and neither can drift.
   }
 
   /** The grid's tiles before filtering, which is what the facets count. */
   private facets: TileModel[] = [];
+
+  private emptyWall: EmptyWallPanel | null = null;
+
+  /**
+   * Sorted clips kept on the wall they were sorted from while their pill says
+   * where they went. The move is written straight away and would take the
+   * tile with it at the next paint, before the pill had shown.
+   */
+  private departing = new Map<string, { from: string; timer: number }>();
+
+  /** A grid's records, with any clip sorted off it whose pill is still showing, in their places. */
+  private wallRecords(grid: string): ClippingRecord[] {
+    const records = this.plugin.index.records();
+    const home = this.plugin.settings.homeGridName;
+    const registered = this.registered();
+    if (this.departing.size === 0 || this.openFolder) return filterByGrid(records, grid, home, registered);
+    return records.filter(
+      (record) =>
+        effectiveGrid(record, home, registered) === grid || this.departing.get(record.path)?.from === grid
+    );
+  }
+
+  /** Holds a clip Sort is filing on the wall while its pill shows; any other step lets it go. */
+  private noteDeparture(path: string, status: ClipStatus): void {
+    if (status.step === "filed") {
+      if (this.departing.has(path)) return;
+      const timer = window.setTimeout(() => this.departed(path), DEPART_LIMIT_MS);
+      this.departing.set(path, { from: this.activeGrid().name, timer });
+      return;
+    }
+    // The move failed, or the clip is on to something else: it is not leaving.
+    if (this.departing.has(path)) this.departed(path);
+  }
+
+  private departed(path: string): void {
+    const leaving = this.departing.get(path);
+    if (!leaving) return;
+    window.clearTimeout(leaving.timer);
+    this.departing.delete(path);
+    this.refresh();
+  }
+
+  /** The empty state for what is on the wall now, or none when anything is. */
+  private showEmpty(shown: number, filter: FilterState): void {
+    const space = this.activeGrid();
+    const folder = this.openFolder
+      ? this.plugin.settings.folders.find((f) => f.name === this.openFolder && f.grid === this.folderGridKey())
+      : undefined;
+    this.emptyWall?.show(
+      emptyWall({
+        shown,
+        held: this.facets.length + this.folderTiles.length,
+        total: this.plugin.index.records().length,
+        scanned: this.plugin.index.ready,
+        filtered: !isFilterEmpty(filter),
+        grid: { name: space.name, icon: space.icon, smart: isSmartGrid(space), rules: space.rules },
+        home: this.plugin.settings.homeGridName,
+        folder: folder ? { name: folder.name, icon: folder.icon } : null,
+        defs: this.defs(),
+        mobile: Platform.isMobile,
+      })
+    );
+  }
+
+  private emptyAction(action: EmptyAction): void {
+    if (action === "clip") void this.plugin.clipFromClipboard();
+    else if (action === "edit-rules") this.editActiveGrid();
+    else if (action === "clear-filters") this.setFilter(emptyFilter());
+    else this.leaveFolder();
+  }
 
   /**
    * The facets on offer, rebuilt from settings on each read. The list is four
@@ -1929,6 +2029,9 @@ export class OrikoView extends ItemView {
           ),
         describeSelected: (ids, depth) =>
           void this.plugin.describer.describe(ids, this.describeWriter(), { depth, selected: true }),
+        sortClips: (ids) => void this.plugin.describer.sort(ids, this.describeWriter()),
+        toggleGridSuggestion: (path) => this.plugin.describer.toggleGrid(path),
+        pickGrid: (path, name) => this.plugin.describer.pickGrid(path, name),
         stopDescribing: () => this.plugin.describer.stop(),
         retryDescribeFailed: () => void this.plugin.describer.retryFailed(this.describeWriter()),
         toggleSuggestion: (path, term) => this.plugin.describer.toggle(path, term),
@@ -2179,10 +2282,31 @@ export class OrikoView extends ItemView {
     }
   }
 
-  /** Describe's way in to the one writer and this view's undo history. */
+  /**
+   * Describe's way in to the one writer and this view's undo history. Sort
+   * moves clips through assign, the writer every other move uses, and makes
+   * grids through the manager's own create and remove.
+   */
   private describeWriter(): DescribeWriter {
+    const settings = this.plugin.settings;
     return {
       write: (path, values) => this.setProperties(path, values),
+      move: async (path, place) =>
+        (await this.assign([path], place.grid.trim() || settings.homeGridName, place.folder.trim())) === 1,
+      createGrid: async (name, icon) => {
+        const existing = settings.grids.find((grid) => grid.name.toLowerCase() === name.trim().toLowerCase());
+        if (existing) return { name: existing.name, created: false };
+        if (validateGridName(name, settings.grids.map((grid) => grid.name), settings.homeGridName)) return null;
+        // No entry of its own: the review's apply is one undo step, grid and moves together.
+        await this.createGridDef({ name: name.trim(), icon }, false);
+        return { name: name.trim(), created: true };
+      },
+      // Unconditional, as deleting a grid always is: a clip still carrying its
+      // name falls back to home, and recreating the grid brings it back.
+      removeGrid: async (name) => {
+        const index = settings.grids.findIndex((grid) => grid.name === name);
+        if (index >= 0) await this.removeGridDef(index, false);
+      },
       record: (entry) => this.history.push(entry),
     };
   }

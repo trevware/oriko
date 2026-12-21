@@ -1,5 +1,7 @@
 import { resultsFrom } from "./claude-engine";
 import type { Depth, DescribeJob, EngineFailure, RunOutcome } from "./claude-engine";
+import { sortsFrom } from "./sort-engine";
+import type { SortDestination, SortJob, SortOutcome, SortSetup } from "./sort-engine";
 
 /**
  * Power-Up, the paid engine: Describe on Trevware's server, for people
@@ -103,12 +105,86 @@ const FAILURES: Record<string, EngineFailure> = {
   timeout: "error",
 };
 
+/** The sort route's own protocol, which moves apart from Describe's. */
+export const PLUS_SORT_PROTOCOL = 1;
+
+/** The server's caps on a sort batch, which Oriko keeps to so a batch is never refused for its size. */
+export const PLUS_SORT_LIMITS = {
+  jobs: 25,
+  destinations: 50,
+  folders: 20,
+  examples: 5,
+  example: 200,
+  labels: 8,
+  names: 50,
+  name: 80,
+  caption: 300,
+  mediaText: 500,
+  categories: 10,
+};
+
+export interface PlusSortBody {
+  protocol: number;
+  setup: SortSetup;
+  jobs: Array<Omit<SortJob, "path">>;
+}
+
+/** A sort batch as the server takes it: the notes' paths stay on the device. */
+export function plusSortBody(jobs: SortJob[], setup: SortSetup): PlusSortBody {
+  const L = PLUS_SORT_LIMITS;
+  const cut = (text: string, limit: number) => text.slice(0, limit);
+  const names = (list: readonly string[]) => list.slice(0, L.names).map((name) => cut(name, L.name));
+  const destination = (d: SortDestination): SortDestination => ({
+    name: cut(d.name, L.name),
+    count: d.count,
+    labels: d.labels.slice(0, L.labels).map((label) => cut(label, L.name)),
+    examples: d.examples.slice(0, L.examples).map((e) => cut(e, L.example)),
+    folders: d.folders.slice(0, L.folders).map((f) => ({
+      name: cut(f.name, L.name),
+      examples: f.examples.slice(0, L.examples).map((e) => cut(e, L.example)),
+    })),
+  });
+  return {
+    protocol: PLUS_SORT_PROTOCOL,
+    setup: {
+      destinations: setup.destinations.slice(0, L.destinations).map(destination),
+      taken: names(setup.taken),
+      icons: [...setup.icons],
+      suggested: names(setup.suggested),
+    },
+    jobs: jobs.slice(0, L.jobs).map(({ id, title, domain, categories, caption, mediaText }) => ({
+      id,
+      title: cut(title, PLUS_LIMITS.field),
+      domain: cut(domain, PLUS_LIMITS.field),
+      categories: categories.slice(0, L.categories).map((c) => cut(c, PLUS_LIMITS.term)),
+      caption: cut(caption, L.caption),
+      mediaText: cut(mediaText, L.mediaText),
+    })),
+  };
+}
+
+/** What the server's answer to a sort batch means, or that this device needs activating first. */
+export function plusSortOutcome(status: number, body: unknown): SortOutcome | "not-activated" {
+  const v = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+  if (status === 200 && Array.isArray(v.results)) {
+    return { ok: true, results: sortsFrom({ items: v.results }) };
+  }
+  return plusFailure(status, v);
+}
+
 /** What the server's answer means for the run, or that this device needs activating first. */
 export function plusOutcome(status: number, body: unknown): RunOutcome | "not-activated" {
   const v = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
   if (status === 200 && Array.isArray(v.results)) {
     return { ok: true, results: resultsFrom({ items: v.results }) };
   }
+  return plusFailure(status, v);
+}
+
+function plusFailure(
+  status: number,
+  v: Record<string, unknown>
+): { ok: false; failure: EngineFailure; message: string } | "not-activated" {
   const code = typeof v.error === "string" ? v.error : "";
   const message = typeof v.message === "string" && v.message ? v.message : `Power-Up answered ${status}`;
   if (code === "not-activated") return "not-activated";

@@ -4,7 +4,8 @@ import type { EngineBlocker } from "./engines";
 import { isEmptyValue, valueLabel } from "./filter";
 import type { FacetDef, FacetValue, FilterState } from "./filter";
 import type { FolderSpace } from "./folders";
-import { hotkeyPosition } from "./spaces";
+import { GRID_NAME_LIMIT } from "./sort";
+import { hotkeyPosition, isSmartGrid } from "./spaces";
 import type { GridSpace } from "./spaces";
 import { REVISIT_SIZE } from "./revisit";
 import type { RevisitForget, RevisitMark } from "./revisit";
@@ -87,6 +88,12 @@ export interface PaletteCommand {
   destructive?: boolean;
   /** Leaves the palette open after running, for rows used several at a time. */
   keepOpen?: boolean;
+  /**
+   * With keepOpen: clears what was typed after running, for a row the typing
+   * was only there to find (a grid picked in the review), so the stage's own
+   * rows come back.
+   */
+  clearsQuery?: boolean;
   /** Opens a second stage instead of running. */
   stage?: PaletteStage;
   run?: () => void;
@@ -105,6 +112,8 @@ export interface DescribeContext {
   total: number;
   /** Clippings with no categories and no caption, which the bulk run picks up. */
   uncategorized: string[];
+  /** Clippings loose in home that Sort would file. Empty when there are no grids to file onto. */
+  sortable: string[];
   /** Clippings the last run could not describe. */
   failed: number;
   /** The review on its current clip, or null when nothing is waiting. */
@@ -117,8 +126,12 @@ export interface ReviewView {
   total: number;
   path: string;
   terms: Array<{ term: string; definition: string; ticked: boolean }>;
-  /** Ticked labels on seen clips, and how many clips have been seen. */
-  counts: { labels: number; clips: number };
+  /** The grid the clip would move onto: its suggestion, or one picked in the review. Null for neither. */
+  grid: { name: string; icon: string; ticked: boolean; picked: boolean; exists: boolean } | null;
+  /** The clip is loose in home, so the review can move it onto any grid typed. */
+  canMove: boolean;
+  /** Ticked labels and grid moves on seen clips, and how many clips have been seen. */
+  counts: { labels: number; grids: number; clips: number };
 }
 
 /** What Revisit can offer on this wall. Null hides the row. */
@@ -168,6 +181,11 @@ export interface PaletteActions {
   resetZoom(): void;
   describeUncategorized(depth: Depth): void;
   describeSelected(ids: string[], depth: Depth): void;
+  /** Sorts these clips into grids, describing any with no caption first. */
+  sortClips(ids: string[]): void;
+  toggleGridSuggestion(path: string): void;
+  /** Moves the review's clip onto this grid instead, existing or new. */
+  pickGrid(path: string, name: string): void;
   stopDescribing(): void;
   retryDescribeFailed(): void;
   toggleSuggestion(path: string, term: string): void;
@@ -377,6 +395,19 @@ function selectionCommands(context: PaletteContext): PaletteCommand[] {
       keywords: `describe selected ${DESCRIBE_WORDS}`,
       stage: depthStage("Describe selected", selection, (depth) => actions.describeSelected(selection, depth)),
     });
+    const sortable = new Set(context.describe?.sortable ?? []);
+    const loose = selection.filter((id) => sortable.has(id));
+    if (loose.length > 0) {
+      items.push({
+        id: "sort:selected",
+        label: "Sort into grids",
+        icon: "corner-up-right",
+        section: "Selection",
+        detail: one ? undefined : String(loose.length),
+        keywords: `sort selected file grid auto organize ${DESCRIBE_WORDS}`,
+        run: () => actions.sortClips(loose),
+      });
+    }
   }
 
   items.push({
@@ -727,18 +758,65 @@ function count(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
+/**
+ * The grids the review's clip can be moved onto instead: every hand-filled
+ * grid by name, and the typed name as a new grid when no grid has it. For a
+ * clip with a suggestion they wait until something is typed, so the review
+ * stays a short list of what was suggested; a clip Sort found no grid for
+ * has nothing else to show, so it lists them all from the start.
+ */
+function gridPickRows(context: PaletteContext, review: ReviewView, query: string): PaletteCommand[] {
+  const typed = query.trim().replace(/\s+/g, " ");
+  if (!typed && review.grid) return [];
+  const { actions } = context;
+  const lower = (name: string) => name.toLowerCase();
+  const current = review.grid ? lower(review.grid.name) : "";
+  const hand = context.grids.filter((grid) => !isSmartGrid(grid) && grid.name !== context.homeGrid);
+  const rows: PaletteCommand[] = hand
+    .filter((grid) => lower(grid.name) !== current)
+    .map((grid) => ({
+      id: `describe:pick:${grid.name}`,
+      label: `Move to ${grid.name}`,
+      matchOn: grid.name,
+      icon: grid.icon,
+      section: "Describe" as const,
+      keepOpen: true,
+      clearsQuery: true,
+      run: () => actions.pickGrid(review.path, grid.name),
+    }));
+  const taken = context.grids.some((grid) => lower(grid.name) === lower(typed)) || lower(typed) === current;
+  if (typed && !taken && typed.length <= GRID_NAME_LIMIT) {
+    rows.push({
+      id: "describe:pick:new",
+      label: `Move to new grid ${typed}`,
+      matchOn: typed,
+      icon: "plus",
+      section: "Describe",
+      detail: "new grid",
+      keepOpen: true,
+      clearsQuery: true,
+      run: () => actions.pickGrid(review.path, typed),
+    });
+  }
+  return rows;
+}
+
 /** The review, one clip at a time: its suggested labels, then the way on and the way out. */
-function reviewStage(review: ReviewView, actions: PaletteActions): PaletteStage {
+function reviewStage(review: ReviewView, context: PaletteContext): PaletteStage {
+  const { actions } = context;
   return {
     title: `Review · clip ${review.position} of ${review.total}`,
-    placeholder: "Tick the labels this clip should get…",
+    placeholder:
+      review.terms.length === 0 && !review.grid
+        ? "No grid fits this clip. Pick one or type a new name…"
+        : "Tick the labels this clip should get…",
     subject: [review.path],
     adding: review.terms.filter((t) => t.ticked).map((t) => t.term),
     position: `${review.position} of ${review.total}`,
     step: (delta) => actions.stepReview(delta),
     onShow: () => actions.reviewShown(),
     discard: () => actions.discardClip(),
-    items: () => {
+    items: (query = "") => {
       const rows: PaletteCommand[] = review.terms.map((t) => ({
         id: `describe:term:${t.term}`,
         label: t.term,
@@ -749,6 +827,20 @@ function reviewStage(review: ReviewView, actions: PaletteActions): PaletteStage 
         keepOpen: true,
         run: () => actions.toggleSuggestion(review.path, t.term),
       }));
+      const grid = review.grid;
+      if (grid) {
+        rows.push({
+          id: `describe:grid:${grid.name}`,
+          label: `Move to ${grid.name}`,
+          icon: grid.icon,
+          section: "Describe",
+          ...(grid.ticked ? { detailIcon: "check" } : grid.exists ? {} : { detail: "new grid" }),
+          keywords: `${grid.name} grid sort move`,
+          keepOpen: true,
+          run: () => actions.toggleGridSuggestion(review.path),
+        });
+      }
+      if (review.canMove) rows.push(...gridPickRows(context, review, query));
       let first = true;
       const after = (row: PaletteCommand): void => {
         rows.push({ ...row, divider: first });
@@ -781,7 +873,11 @@ function reviewStage(review: ReviewView, actions: PaletteActions): PaletteStage 
         label: "Apply",
         icon: "check-check",
         section: "Describe",
-        detail: `${count(review.counts.labels, "label", "labels")} · ${count(review.counts.clips, "clip", "clips")}`,
+        detail: [
+          count(review.counts.labels, "label", "labels"),
+          ...(review.counts.grids > 0 ? [count(review.counts.grids, "move", "moves")] : []),
+          count(review.counts.clips, "clip", "clips"),
+        ].join(" · "),
         run: () => actions.applySuggestions(),
       });
       rows.push(
@@ -856,6 +952,17 @@ function describeCommands(context: PaletteContext): PaletteCommand[] {
         ),
       });
     }
+    if (describe.sortable.length > 0) {
+      items.push({
+        id: "sort:home",
+        label: `Sort ${context.homeGrid} into grids`,
+        icon: "corner-up-right",
+        section: "Describe",
+        detail: String(describe.sortable.length),
+        keywords: `sort inbox home file grids auto organize tidy ${DESCRIBE_WORDS}`,
+        run: () => actions.sortClips(describe.sortable),
+      });
+    }
     if (describe.failed > 0) {
       items.push({
         id: "describe:retry",
@@ -878,7 +985,7 @@ function describeCommands(context: PaletteContext): PaletteCommand[] {
       section: "Describe",
       detail: count(describe.review.total, "clip", "clips"),
       keywords: `review suggested categories ${DESCRIBE_WORDS} new approve`,
-      stage: reviewStage(describe.review, actions),
+      stage: reviewStage(describe.review, context),
     });
   }
   return items;

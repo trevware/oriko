@@ -63,6 +63,12 @@ export interface SheetScreen {
       screen whose rows are a current setting rather than a ranked list. */
   active?: number;
   /**
+   * The row the typed value suggests, or null for none: a new grid's icon
+   * following its name. Followed only until a row is chosen by hand, by a
+   * click or an arrow key; after that the choice is the user's.
+   */
+  follow?: (value: string) => number | null;
+  /**
    * Given the query and the label of the row the cursor was on, so a screen
    * can render that one differently for having the cursor.
    *
@@ -179,6 +185,8 @@ export class Sheet {
   private rows: SheetRow[] = [];
   private rowEls: HTMLElement[] = [];
   private active = 0;
+  /** A row was chosen by hand on this screen, so the typed value no longer moves it. */
+  private chosen = false;
 
   constructor(private container: HTMLElement) {}
 
@@ -211,6 +219,11 @@ export class Sheet {
       // rows are fixed and the index is a value the user picked, so typing a
       // name must not quietly reach over and reset the icon.
       if (this.screen?.filters) this.active = 0;
+      const follow = this.screen?.follow;
+      if (follow && !this.chosen) {
+        const suggested = follow(this.input?.value ?? "");
+        if (suggested !== null && suggested >= 0) this.active = suggested;
+      }
       // A form keeps its list where it was: typing a name is not a request
       // to go and look at the icon. A narrowing list starts over at the top.
       this.render({ keepScroll: !this.screen?.filters });
@@ -254,6 +267,7 @@ export class Sheet {
     this.input.placeholder = screen.placeholder ?? "";
     this.input.value = screen.value ?? "";
     this.active = screen.active ?? 0;
+    this.chosen = false;
     this.chipEl?.setText(screen.title);
     this.chipEl?.toggleClass("is-visible", true);
 
@@ -664,6 +678,7 @@ export class Sheet {
     const screen = this.screen;
 
     if (screen?.layout === "swatches") {
+      this.chosen = true;
       this.active = moveInGrid(
         this.active,
         { columns, rows },
@@ -686,6 +701,7 @@ export class Sheet {
     // A form's rows are a choice beside the field, not an answer on their own:
     // clicking an icon should select it and leave the name you were typing be.
     if (screen && !screen.filters && screen.onSubmit) {
+      this.chosen = true;
       this.active = this.rows.indexOf(row);
       this.paintActive();
       return;

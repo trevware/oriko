@@ -205,6 +205,13 @@ export class OrikoSettingTab extends PluginSettingTab {
                 control: { type: "toggle", key: "describeNew" },
               },
               {
+                name: "Sort into grids after describing",
+                desc: `Moves each clipping Describe labels from ${this.plugin.settings.homeGridName} onto the grid it fits. New grids it suggests wait for you in the review. Sort ${this.plugin.settings.homeGridName} into grids in ⌘K sorts what's already there.`,
+                aliases: ["sort", "auto sort", "organize", "file", "grids"],
+                visible: () => this.describing(),
+                control: { type: "toggle", key: "describeSort" },
+              },
+              {
                 name: "Describe engine",
                 desc: this.offersPlus() ? "Your own Claude, or Power-Up." : "Runs on your own Claude.",
                 visible: () => this.describing(),

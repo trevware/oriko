@@ -155,6 +155,19 @@ export function shouldMountAll(count: number, budget: number): boolean {
 }
 
 /** Keeps the panel fully on screen, flipping rather than clipping. */
+/** A menu row and the panel's padding: the least a menu is ever given, however short the pane. */
+const MENU_MIN_HEIGHT = 44;
+
+/**
+ * The tallest a menu may be in a pane this high: the height between the
+ * margins placeMenu keeps. Past it the menu scrolls. Without the cap a menu
+ * taller than the pane (the grid switcher, once there are a dozen grids) was
+ * pinned to the top margin and ran off the bottom, its last rows out of reach.
+ */
+export function menuMaxHeight(viewportHeight: number, margin = 8): number {
+  return Math.max(MENU_MIN_HEIGHT, viewportHeight - margin * 2);
+}
+
 export function placeMenu(
   point: { x: number; y: number },
   menu: { width: number; height: number },

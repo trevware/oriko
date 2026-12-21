@@ -151,6 +151,16 @@
   --pg-tile-lift-strong: 0 8px 22px rgba(0, 0, 0, 0.2);
 }
 
+/* Oriko's pane never scrolls. The wall pans with its own camera and
+   everything else floats over it, but the selection bar parks just below the
+   bottom edge, which made the pane 60px taller than itself: nothing scrolled
+   it while the wall took the wheel, until a menu's backdrop let the wheel
+   through and the whole wall slid up. Clip rather than hidden, so focusing a
+   field can't scroll it either. */
+.workspace-leaf-content .view-content.oriko-view {
+  overflow: clip;
+}
+
 .pg-viewport {
   flex: 1 1 auto;
   position: relative;
@@ -1349,6 +1359,10 @@
   position: absolute;
   z-index: 41;
   min-width: 260px;
+  /* The height cap is set when the menu opens (menuMaxHeight); past it the
+     menu scrolls inside itself, and a wheel at its end stays in the menu. */
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: var(--pg-surface-pad);
   border-radius: var(--pg-surface-radius);
   background-color: var(--pg-surface);
@@ -2075,6 +2089,39 @@
 
 .pg-spacebar button.pg-space-describe.is-hidden {
   display: none;
+}
+
+/* Suggestions waiting, beside the switcher: the run pill's shape, with the
+   review's icon and how many clips are waiting. */
+.pg-spacebar button.pg-space-review {
+  gap: 8px;
+  height: 38px;
+  padding: 0 14px 0 12px;
+  border-radius: 19px;
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  animation: pg-building-pop 260ms cubic-bezier(0.22, 0.9, 0.28, 1.2);
+}
+
+.pg-spacebar button.pg-space-review.is-hidden {
+  display: none;
+}
+
+.pg-space-review-icon {
+  display: flex;
+  align-items: center;
+}
+
+.pg-space-review-icon .svg-icon {
+  width: 16px;
+  height: 16px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pg-spacebar button.pg-space-review {
+    animation: none;
+  }
 }
 
 .pg-spacebar button.pg-space-describe.is-leaving {
@@ -3778,5 +3825,131 @@ body.is-mobile .pg-spacebar button:active {
   .pg-tile.is-pushed,
   .pg-folder-tile.is-pushed {
     transition: none;
+  }
+}
+
+/* The empty state: what an empty wall says and the one way out of it, centred
+   over the viewport and still while the canvas pans. Not a panel: there is
+   nothing behind it to lift off, so it sits on the wall like Apple's
+   unavailable-content views, an icon in a soft well, a title, a line and one
+   glass button. Below the bottom bar and the palette, above the tiles. */
+.pg-empty-wall {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* Clear of the bottom bar, so the button never sits behind a pill. */
+  padding: 24px 24px calc(96px + var(--pg-bottom-inset, 0px));
+  pointer-events: none;
+}
+
+.pg-empty-wall.is-hidden {
+  display: none;
+}
+
+.pg-empty-card {
+  pointer-events: auto;
+  max-width: 380px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  animation: pg-empty-in 260ms cubic-bezier(0.22, 0.9, 0.28, 1) both;
+}
+
+@keyframes pg-empty-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.pg-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 16px;
+  border-radius: 50%;
+  background-color: var(--pg-inner-well);
+  color: var(--pg-surface-dim);
+}
+
+.pg-empty-icon .svg-icon {
+  width: 28px;
+  height: 28px;
+  stroke-width: 1.6;
+}
+
+.pg-empty-title {
+  margin-bottom: 6px;
+  color: var(--pg-surface-text);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.pg-empty-body {
+  margin-bottom: 18px;
+  color: var(--pg-surface-dim);
+  font-size: 13px;
+  line-height: 1.45;
+  text-wrap: balance;
+}
+
+/* The bottom bar's glass, as a labelled pill. The selector carries the view,
+   as the bar's do, so a theme that styles every button can't square it off. */
+.oriko-view button.pg-empty-action {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 16px 0 12px;
+  border: 0;
+  border-radius: 17px;
+  background-color: var(--pg-surface);
+  background-image: none;
+  box-shadow: var(--pg-surface-ring), var(--pg-surface-lift);
+  color: var(--pg-surface-text);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    transform 180ms cubic-bezier(0.22, 0.9, 0.28, 1),
+    box-shadow 180ms ease;
+}
+
+.oriko-view button.pg-empty-action:hover {
+  background-color: var(--pg-surface);
+  box-shadow:
+    var(--pg-surface-ring),
+    var(--pg-surface-lift),
+    inset 0 0 0 999px var(--pg-inner-hover);
+}
+
+.oriko-view button.pg-empty-action:active {
+  transform: scale(0.96);
+}
+
+.pg-empty-action-icon {
+  display: flex;
+  align-items: center;
+}
+
+.pg-empty-action-icon .svg-icon {
+  width: 16px;
+  height: 16px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pg-empty-card {
+    animation: none;
   }
 }

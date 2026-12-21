@@ -79,6 +79,28 @@ clone(
   join(source, settings.attachmentFolder ?? "Attachments/Clippings"),
   join(vault, settings.attachmentFolder ?? "Attachments/Clippings")
 );
+// The whole wall, whatever grids the vault has today: the budgets were set
+// on every clipping at once, and a sorted vault can leave home (the grid
+// the run opens on) empty. Only the copy's grid list is cleared; a clipping
+// naming a grid nobody has reads as home, so every one lands on the wall.
+let home = "Clippings";
+{
+  const shared = join(vault, settings.clippingsFolder ?? "Clippings", "_Oriko.md");
+  if (existsSync(shared)) {
+    const text = readFileSync(shared, "utf8");
+    const fenced = /```json\s*\n([\s\S]*?)```/.exec(text);
+    if (fenced) {
+      const config = JSON.parse(fenced[1]);
+      home = config.homeGridName ?? home;
+      config.grids = [];
+      config.folders = [];
+      // Written, not edited in place: the file is an APFS clone, and a write
+      // gives the copy its own blocks rather than touching the vault's.
+      rmSync(shared);
+      writeFileSync(shared, text.replace(fenced[1], JSON.stringify(config, null, 2) + "\n"));
+    }
+  }
+}
 for (const f of ["app.json", "appearance.json"]) clone(join(source, ".obsidian", f), join(vault, ".obsidian", f));
 // The theme and snippets you use, since the wall's styles are matched
 // against the whole app's stylesheet on every hover.
@@ -101,7 +123,15 @@ const cards = Object.fromEntries(
 );
 writeFileSync(
   join(plugin, "data.json"),
-  JSON.stringify({ ...settings, ...cards, useResolvers: false, scanPages: false, readImageText: false, panelOpen: false })
+  JSON.stringify({
+    ...settings,
+    ...cards,
+    activeGrid: home,
+    useResolvers: false,
+    scanPages: false,
+    readImageText: false,
+    panelOpen: false,
+  })
 );
 
 // The app version you run, if Obsidian has updated itself past the installer.

@@ -1,6 +1,7 @@
 import type { Depth, Proposal, RawResult } from "./claude-engine";
 import type { FrontmatterWrite } from "./editable";
 import type { ClippingRecord } from "./scan";
+import type { PendingGrid } from "./sort";
 
 /**
  * Describe's decisions, all of them pure: which clippings to send, in what
@@ -127,7 +128,8 @@ export function kebab(term: string): string {
 /** Below this length a trailing s is too likely to be its own word: new and news, io and ios. */
 const PLURAL_STEM = 4;
 
-function sameTerm(a: string, b: string): boolean {
+/** Whether two terms name the same thing: case, a plural ending, and spaces versus hyphens aside. */
+export function sameTerm(a: string, b: string): boolean {
   const x = kebab(a);
   const y = kebab(b);
   if (!x || !y) return false;
@@ -264,9 +266,13 @@ export interface PendingStore {
   terms: PendingTerm[];
   /** The closest existing category per clipping, used when none of its suggestions is kept. */
   fallbacks: Record<string, string>;
+  /** New grids Sort suggested, each with the clips it would hold. */
+  grids: PendingGrid[];
+  /** Clips Sort found no grid for, waiting in the review for one to be typed. */
+  unsorted: string[];
 }
 
-export const EMPTY_PENDING: PendingStore = { terms: [], fallbacks: {} };
+export const EMPTY_PENDING: PendingStore = { terms: [], fallbacks: {}, grids: [], unsorted: [] };
 
 /**
  * The suggestions a described clipping contributes to the review. A clipping
@@ -310,22 +316,23 @@ export function addPending(store: PendingStore, described: Described): PendingSt
   }
   const fallbacks = { ...store.fallbacks };
   if (described.fallback) fallbacks[described.path] = described.fallback;
-  return { terms, fallbacks };
+  return { ...store, terms, fallbacks };
 }
 
-/** Reads describe.json, keeping only what has the right shape. */
+function strings(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((p): p is string => typeof p === "string") : [];
+}
+
+/** Reads describe.json, keeping only what has the right shape. A file from before Sort has no grids. */
 export function parsePending(value: unknown): PendingStore {
   if (!value || typeof value !== "object") return EMPTY_PENDING;
-  const v = value as { terms?: unknown; fallbacks?: unknown };
+  const v = value as { terms?: unknown; fallbacks?: unknown; grids?: unknown; unsorted?: unknown };
   const terms: PendingTerm[] = Array.isArray(v.terms)
     ? v.terms.flatMap((t) => {
         if (!t || typeof t !== "object") return [];
         const x = t as { term?: unknown; definition?: unknown; paths?: unknown };
         if (typeof x.term !== "string" || !x.term) return [];
-        const paths = Array.isArray(x.paths)
-          ? x.paths.filter((p): p is string => typeof p === "string")
-          : [];
-        return [{ term: x.term, definition: typeof x.definition === "string" ? x.definition : "", paths }];
+        return [{ term: x.term, definition: typeof x.definition === "string" ? x.definition : "", paths: strings(x.paths) }];
       })
     : [];
   const fallbacks: Record<string, string> = {};
@@ -334,7 +341,16 @@ export function parsePending(value: unknown): PendingStore {
       if (typeof term === "string") fallbacks[path] = term;
     }
   }
-  return { terms, fallbacks };
+  const grids: PendingGrid[] = Array.isArray(v.grids)
+    ? v.grids.flatMap((g) => {
+        if (!g || typeof g !== "object") return [];
+        const x = g as { name?: unknown; icon?: unknown; paths?: unknown };
+        if (typeof x.name !== "string" || !x.name) return [];
+        const paths = strings(x.paths);
+        return paths.length > 0 ? [{ name: x.name, icon: typeof x.icon === "string" ? x.icon : "", paths }] : [];
+      })
+    : [];
+  return { terms, fallbacks, grids, unsorted: [...new Set(strings(v.unsorted))] };
 }
 
 /** The store cut down to the given clippings, for writes that failed and should be reviewed again. */
@@ -345,7 +361,17 @@ export function retainPending(store: PendingStore, paths: readonly string[]): Pe
     .filter((t) => t.paths.length > 0);
   const fallbacks: Record<string, string> = {};
   for (const [path, term] of Object.entries(store.fallbacks)) if (keep.has(path)) fallbacks[path] = term;
-  return { terms, fallbacks };
+  const grids = store.grids
+    .map((g) => ({ ...g, paths: g.paths.filter((p) => keep.has(p)) }))
+    .filter((g) => g.paths.length > 0);
+  return { terms, fallbacks, grids, unsorted: store.unsorted.filter((p) => keep.has(p)) };
+}
+
+/** Every clip something is waiting on: a suggested label, a suggested grid, or a grid to be typed. */
+export function pendingPaths(store: PendingStore): string[] {
+  return [
+    ...new Set([...store.terms.flatMap((t) => t.paths), ...store.grids.flatMap((g) => g.paths), ...store.unsorted]),
+  ];
 }
 
 /**

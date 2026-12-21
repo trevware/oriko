@@ -122,7 +122,7 @@ export const BATCH_SCHEMA = {
  * settings, which also keeps the user's own hooks out of every call and cut a
  * one-image call from 7,661 input tokens to 2,487.
  */
-export function claudeArgs(): string[] {
+export function claudeArgs(systemPrompt: string = SYSTEM_PROMPT, schema: object = BATCH_SCHEMA): string[] {
   return [
     "-p",
     "--model",
@@ -135,14 +135,14 @@ export function claudeArgs(): string[] {
     "--tools",
     "",
     "--system-prompt",
-    SYSTEM_PROMPT,
+    systemPrompt,
     "--input-format",
     "stream-json",
     "--output-format",
     "stream-json",
     "--verbose",
     "--json-schema",
-    JSON.stringify(BATCH_SCHEMA),
+    JSON.stringify(schema),
     "--no-session-persistence",
   ];
 }
@@ -252,8 +252,19 @@ function toResult(value: unknown, fallbackId: number): RawResult | null {
   };
 }
 
-/** Reads Claude Code's stream-json stdout: the final result line, and the signals before it. */
+/** A run's structured answer, or why there is none, from either kind of call. */
+export type StreamOutcome =
+  | { ok: true; answer: object }
+  | { ok: false; failure: EngineFailure; message: string };
+
+/** Reads Claude Code's stream-json stdout for a Describe batch. */
 export function parseRun(stdout: string): RunOutcome {
+  const outcome = parseStream(stdout);
+  return outcome.ok ? { ok: true, results: resultsFrom(outcome.answer) } : outcome;
+}
+
+/** Reads Claude Code's stream-json stdout: the final result line, and the signals before it. */
+export function parseStream(stdout: string): StreamOutcome {
   let result: StreamLine | null = null;
   let limited = false;
   let authFailed = false;
@@ -306,7 +317,7 @@ export function parseRun(stdout: string): RunOutcome {
     return { ok: false, failure: "error", message: message || "Claude Code gave no structured answer" };
   }
 
-  return { ok: true, results: resultsFrom(answer) };
+  return { ok: true, answer };
 }
 
 /** The clippings in a structured answer, from either engine. A lone item without a list is id 0. */

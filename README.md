@@ -67,11 +67,13 @@ Any frontmatter property can become a filter. Enable properties under **Settings
 
 A pasted screenshot or a reel with no caption is hard to find again. **Describe** looks at the picture, or a few frames of a video, along with the note's text, and writes categories, a one-line `caption` and any text in the picture (`media_text`) into the frontmatter, so the palette finds the clip by what is in it. Turn it on under **Settings → Oriko → Describe clippings** on desktop, then run **Describe uncategorized** from ⌘K, or select tiles and choose **Describe** from the palette, the selection bar or the right-click menu. Turn on **Describe new clippings** too and describing becomes the last step of clipping, while the wall is open; clips from your phone get described once they sync in with their pictures. Categories it suggests that are not on your wall yet wait in **Review suggestions** until you approve them.
 
+**Sort** files clips from your home grid onto your other grids. Run **Sort Clippings into grids** from ⌘K (the row carries your home grid's name), or select tiles and choose **Sort into grids**, and each loose clip goes onto the grid it fits, judged by the labels and captions of what each grid already holds, and into one of that grid's folders when one fits. A clip that fits nowhere stays put, and new grids Sort suggests wait in **Review suggestions**. Clips that aren't described yet are described first. Turn on **Settings → Oriko → Sort into grids after describing** and every clip Describe labels is filed as well. Clips you put in a grid or a folder yourself are never moved, and each sort is one undo.
+
 You pick how Describe runs:
 
 - **Claude Code on this computer.** Describe runs the Claude Code you installed and signed into. Anthropic may count it as third-party app usage. Oriko never sees your login.
 - **Anthropic API key.** Describe calls Claude Haiku with a key from the [Claude Console](https://platform.claude.com). Paste the key in settings; it is kept in Obsidian's keychain, never in Oriko's settings file.
-- **Power-Up.** A subscription that runs Describe on trevware's server, with no Claude Code or API key to set up. It covers 1,000 clippings a month on up to five devices, and clippings Claude couldn't label don't count. The same subscription also brings calendar sync to Sidebar Highlights and Tasks. See [what's included](https://trevware.com/power-up/), then paste the license key from your receipt under **Settings → Oriko → License key**. Questions go to [hello@trevware.com](mailto:hello@trevware.com).
+- **Power-Up.** A subscription that runs Describe on trevware's server, with no Claude Code or API key to set up. It covers 1,000 clippings a month on up to five devices (sorting ten clips counts as one), and clippings Claude couldn't label don't count. The same subscription also brings calendar sync to Sidebar Highlights and Tasks. See [what's included](https://trevware.com/power-up/), then paste the license key from your receipt under **Settings → Oriko → License key**. Questions go to [hello@trevware.com](mailto:hello@trevware.com).
 
 Oriko is independent of Anthropic.
 
@@ -95,7 +97,7 @@ Remote media is copied into your attachment folder under a name derived from its
 
 ## Privacy
 
-Oriko fetches only what you clip: the page you pasted and the media it references. The optional community resolvers send X and Instagram URLs to public mirrors (fxtwitter, kkinstagram) to reach video those sites hide; turn them off in settings to stay first party. When you run Describe, the clipping's picture or video frames and its note text go to Anthropic, through your own Claude Code or your own API key, and nowhere else. With Power-Up they go to trevware's server (`powerup.trevware.com`) and on to Anthropic, and are not stored; see its [privacy policy](https://trevware.com/power-up/privacy/). There are no analytics and nothing is reported anywhere.
+Oriko fetches only what you clip: the page you pasted and the media it references. The optional community resolvers send X and Instagram URLs to public mirrors (fxtwitter, kkinstagram) to reach video those sites hide; turn them off in settings to stay first party. When you run Describe, the clipping's picture or video frames and its note text go to Anthropic, through your own Claude Code or your own API key, and nowhere else. Sort sends the same way a clip's caption, labels, title and source, with your grids' names and a few captions from each. With Power-Up they go to trevware's server (`powerup.trevware.com`) and on to Anthropic, and are not stored; see its [privacy policy](https://trevware.com/power-up/privacy/). There are no analytics and nothing is reported anywhere.
 
 ## Installation
 

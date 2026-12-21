@@ -1,9 +1,11 @@
 import { BaseAnthropic } from "@anthropic-ai/sdk/client";
 import { Messages } from "@anthropic-ai/sdk/resources/messages/messages";
 import { requestUrl } from "obsidian";
-import { apiFailure, apiRequest, readAnswer } from "./core/api-engine";
-import type { Depth, DescribeJob, RunOutcome } from "./core/claude-engine";
+import type { MessageCreateParamsNonStreaming, Message } from "@anthropic-ai/sdk/resources/messages";
+import { apiFailure, apiRequest, apiSortRequest, readAnswer, readSortAnswer } from "./core/api-engine";
+import type { Depth, DescribeJob, EngineFailure, RunOutcome } from "./core/claude-engine";
 import type { DescribeEngine } from "./core/describe-run";
+import type { SortJob, SortOutcome, SortSetup } from "./core/sort-engine";
 
 /**
  * Describe on the user's own Anthropic API key. The thin half: the request and
@@ -57,7 +59,20 @@ export class ApiKeyEngine implements DescribeEngine {
   /** `key` reads the key from Obsidian's keychain at each batch, so a new key needs no reload. */
   constructor(private key: () => string | null) {}
 
-  async run(jobs: DescribeJob[], vocabulary: string[], timeoutMs: number, depth: Depth): Promise<RunOutcome> {
+  run(jobs: DescribeJob[], vocabulary: string[], timeoutMs: number, depth: Depth): Promise<RunOutcome> {
+    return this.call(apiRequest(jobs, vocabulary, depth), timeoutMs, readAnswer);
+  }
+
+  sort(jobs: SortJob[], setup: SortSetup, timeoutMs: number): Promise<SortOutcome> {
+    return this.call(apiSortRequest(jobs, setup), timeoutMs, readSortAnswer);
+  }
+
+  /** One Messages API call, read by `read`. */
+  private async call<O>(
+    request: MessageCreateParamsNonStreaming,
+    timeoutMs: number,
+    read: (message: Message) => O
+  ): Promise<O | { ok: false; failure: EngineFailure; message: string }> {
     const apiKey = this.key();
     if (!apiKey) return { ok: false, failure: "key-rejected", message: "No API key is saved" };
 
@@ -71,11 +86,11 @@ export class ApiKeyEngine implements DescribeEngine {
     const controller = new AbortController();
     this.calls.add(controller);
     try {
-      const message = await client.messages.create(apiRequest(jobs, vocabulary, depth), {
+      const message = await client.messages.create(request, {
         signal: controller.signal,
         timeout: timeoutMs,
       });
-      return readAnswer(message);
+      return read(message);
     } catch (error) {
       return apiFailure(error);
     } finally {

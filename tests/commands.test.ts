@@ -32,6 +32,9 @@ const actions = {
   resetZoom: noop,
   describeUncategorized: noop,
   describeSelected: noop,
+  sortClips: noop,
+  toggleGridSuggestion: noop,
+  pickGrid: noop,
   stopDescribing: noop,
   retryDescribeFailed: noop,
   toggleSuggestion: noop,
@@ -547,6 +550,7 @@ const describing = (over: Partial<DescribeContext> = {}): DescribeContext => ({
   done: 0,
   total: 0,
   uncategorized: [],
+  sortable: [],
   failed: 0,
   review: null,
   ...over,
@@ -653,7 +657,9 @@ describe("describe commands", () => {
       { term: "projector", definition: "Projectors.", ticked: true },
       { term: "sponsored-ad", definition: "Paid promotions.", ticked: false },
     ],
-    counts: { labels: 1, clips: 1 },
+    grid: null,
+    canMove: false,
+    counts: { labels: 1, grids: 0, clips: 1 },
     ...over,
   });
 
@@ -728,7 +734,7 @@ describe("describe commands", () => {
 
   it("offers the previous clip after the first, and no next on the last", () => {
     const ctx = context({
-      describe: describing({ review: reviewing({ position: 12, counts: { labels: 5, clips: 12 } }) }),
+      describe: describing({ review: reviewing({ position: 12, counts: { labels: 5, grids: 0, clips: 12 } }) }),
     });
     const rows = find(ctx, "describe:review")?.stage?.items() ?? [];
     expect(rows.map((r) => r.id)).toEqual([
@@ -850,5 +856,169 @@ describe("revisit commands", () => {
     arrows?.left();
     arrows?.right();
     expect(marks).toEqual(["forget", "keep"]);
+  });
+});
+
+describe("Sort in the palette", () => {
+  it("offers to sort home with its count, named as home is named, and hides it with nothing to sort", () => {
+    let sorted: string[] = [];
+    const ctx = context({
+      homeGrid: "Inbox",
+      describe: describing({ sortable: ["a.md", "b.md"] }),
+      actions: { ...actions, sortClips: (ids: string[]) => (sorted = ids) },
+    });
+    const row = find(ctx, "sort:home");
+    expect(row?.label).toBe("Sort Inbox into grids");
+    expect(row?.detail).toBe("2");
+    row?.run?.();
+    expect(sorted).toEqual(["a.md", "b.md"]);
+    expect(find(context({ describe: describing() }), "sort:home")).toBeUndefined();
+  });
+
+  it("hides the sort rows while a run is going", () => {
+    const ctx = context({ selection: ["a.md"], describe: describing({ running: true, sortable: ["a.md"] }) });
+    expect(find(ctx, "sort:home")).toBeUndefined();
+    expect(find(ctx, "sort:selected")).toBeUndefined();
+  });
+
+  it("sorts only the selected clips that are loose in home", () => {
+    let sorted: string[] = [];
+    const ctx = context({
+      selection: ["a.md", "filed.md", "b.md"],
+      describe: describing({ sortable: ["a.md", "b.md", "other.md"] }),
+      actions: { ...actions, sortClips: (ids: string[]) => (sorted = ids) },
+    });
+    const row = find(ctx, "sort:selected");
+    expect(row?.section).toBe("Selection");
+    expect(row?.detail).toBe("2");
+    row?.run?.();
+    expect(sorted).toEqual(["a.md", "b.md"]);
+    expect(find(context({ selection: ["filed.md"], describe: describing({ sortable: ["a.md"] }) }), "sort:selected")).toBeUndefined();
+  });
+
+  it("shows a clip's suggested grid as a row to tick, and counts moves in Apply", () => {
+    let toggled = "";
+    const review: ReviewView = {
+      position: 1,
+      total: 2,
+      path: "bowl.md",
+      terms: [],
+      grid: { name: "Recipes", icon: "utensils", ticked: false, picked: false, exists: false },
+      canMove: true,
+      counts: { labels: 0, grids: 1, clips: 1 },
+    };
+    const ctx = context({
+      describe: describing({ review }),
+      actions: { ...actions, toggleGridSuggestion: (path: string) => (toggled = path) },
+    });
+    const rows = find(ctx, "describe:review")?.stage?.items() ?? [];
+    const grid = rows.find((r) => r.id === "describe:grid:Recipes");
+    expect(grid).toMatchObject({ label: "Move to Recipes", icon: "utensils", detail: "new grid", keepOpen: true });
+    grid?.run?.();
+    expect(toggled).toBe("bowl.md");
+    expect(rows.find((r) => r.id === "describe:apply")?.detail).toBe("0 labels · 1 move · 1 clip");
+    const ticked = find(context({ describe: describing({ review: { ...review, grid: { ...review.grid!, ticked: true } } }) }), "describe:review");
+    expect(ticked?.stage?.items().find((r) => r.id === "describe:grid:Recipes")?.detailIcon).toBe("check");
+  });
+});
+
+describe("picking a grid in the review", () => {
+  const review: ReviewView = {
+    position: 1,
+    total: 1,
+    path: "bowl.md",
+    terms: [],
+    grid: { name: "Recipes", icon: "utensils", ticked: false, picked: false, exists: false },
+    canMove: true,
+    counts: { labels: 0, grids: 0, clips: 0 },
+  };
+  const grids = [
+    { name: "Inbox", icon: "inbox" },
+    { name: "Travel", icon: "plane" },
+    { name: "Food", icon: "utensils" },
+    { name: "iOS Design", icon: "star", rules: { categories: ["ios"] } },
+  ];
+  const rows = (query: string, over: Partial<ReviewView> = {}, picked: Array<[string, string]> = []) => {
+    const ctx = context({
+      grids,
+      homeGrid: "Inbox",
+      describe: describing({ review: { ...review, ...over } }),
+      actions: { ...actions, pickGrid: (path: string, name: string) => picked.push([path, name]) },
+    });
+    return find(ctx, "describe:review")?.stage?.items(query) ?? [];
+  };
+
+  it("lists no other grids until something is typed", () => {
+    expect(rows("").some((r) => r.id.startsWith("describe:pick:"))).toBe(false);
+  });
+
+  it("offers every hand-filled grid once a name is typed, and picks the one chosen", () => {
+    const picked: Array<[string, string]> = [];
+    const offered = rows("tra", {}, picked).filter((r) => r.id.startsWith("describe:pick:") && r.id !== "describe:pick:new");
+    expect(offered.map((r) => [r.label, r.matchOn])).toEqual([
+      ["Move to Travel", "Travel"],
+      ["Move to Food", "Food"],
+    ]);
+    expect(offered.every((r) => r.keepOpen && r.clearsQuery)).toBe(true);
+    offered[0].run?.();
+    expect(picked).toEqual([["bowl.md", "Travel"]]);
+  });
+
+  it("offers the typed name as a new grid, unless a grid or view already has it", () => {
+    const picked: Array<[string, string]> = [];
+    const fresh = rows("  Desserts ", {}, picked).find((r) => r.id === "describe:pick:new");
+    expect(fresh).toMatchObject({ label: "Move to new grid Desserts", matchOn: "Desserts", detail: "new grid" });
+    fresh?.run?.();
+    expect(picked).toEqual([["bowl.md", "Desserts"]]);
+    expect(rows("travel").some((r) => r.id === "describe:pick:new")).toBe(false);
+    expect(rows("ios design").some((r) => r.id === "describe:pick:new")).toBe(false);
+    expect(rows("recipes").some((r) => r.id === "describe:pick:new")).toBe(false);
+  });
+
+  it("offers nothing to move a clip that is already filed", () => {
+    expect(rows("travel", { canMove: false }).some((r) => r.id.startsWith("describe:pick:"))).toBe(false);
+  });
+
+  it("shows a picked grid that exists without the new-grid tag", () => {
+    const row = rows("", { grid: { name: "Travel", icon: "plane", ticked: true, picked: true, exists: true } }).find(
+      (r) => r.id === "describe:grid:Travel"
+    );
+    expect(row).toMatchObject({ label: "Move to Travel", detailIcon: "check" });
+    expect(row?.detail).toBeUndefined();
+  });
+});
+
+describe("a clip no grid fits, in the review", () => {
+  const review: ReviewView = {
+    position: 1,
+    total: 1,
+    path: "pen.md",
+    terms: [],
+    grid: null,
+    canMove: true,
+    counts: { labels: 0, grids: 0, clips: 0 },
+  };
+  const ctx = () =>
+    context({
+      grids: [
+        { name: "Inbox", icon: "inbox" },
+        { name: "Travel", icon: "plane" },
+        { name: "iOS Design", icon: "star", rules: { categories: ["ios"] } },
+      ],
+      homeGrid: "Inbox",
+      describe: describing({ review }),
+    });
+
+  it("lists every hand-filled grid without typing, and says why it is there", () => {
+    const stage = find(ctx(), "describe:review")?.stage;
+    expect(stage?.placeholder).toBe("No grid fits this clip. Pick one or type a new name…");
+    const rows = stage?.items("") ?? [];
+    expect(rows.filter((r) => r.id.startsWith("describe:pick:")).map((r) => r.label)).toEqual(["Move to Travel"]);
+  });
+
+  it("offers a new grid only once a name is typed", () => {
+    const stage = find(ctx(), "describe:review")?.stage;
+    expect(stage?.items("").some((r) => r.id === "describe:pick:new")).toBe(false);
+    expect(stage?.items("Stationery").find((r) => r.id === "describe:pick:new")?.label).toBe("Move to new grid Stationery");
   });
 });

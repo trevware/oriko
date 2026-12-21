@@ -27,6 +27,8 @@ export interface SpaceBarHandlers {
   onBack: () => void;
   /** The Describe pill was clicked: open the palette, where Stop and Review are. */
   onDescribe: () => void;
+  /** The review pill was clicked: open the review. */
+  onReview: () => void;
 }
 
 /**
@@ -44,6 +46,9 @@ export class SpaceBar {
   private filterCount: HTMLElement;
   private shownCount = -1;
   private switcher: HTMLElement;
+  private review: HTMLElement;
+  private reviewText: HTMLElement;
+  private reviewCount = 0;
   /** Where a menu about grids opens from when nothing was clicked. */
   switcherAnchor: () => { x: number; y: number } = () => ({ x: 0, y: 0 });
   private icon: HTMLElement;
@@ -122,6 +127,17 @@ export class SpaceBar {
     this.describe.onclick = (event: MouseEvent) => {
       event.stopPropagation();
       handlers.onDescribe();
+    };
+
+    // Suggestions waiting for a look, while no run is going: easy to miss in
+    // ⌘K alone, so it sits beside the switcher until there is nothing left.
+    this.review = right.createEl("button", { cls: "pg-space-review is-hidden" });
+    attachTip(this.review, "Review suggestions");
+    setIcon(this.review.createSpan({ cls: "pg-space-review-icon" }), "list-checks");
+    this.reviewText = this.review.createSpan({ cls: "pg-space-review-text" });
+    this.review.onclick = (event: MouseEvent) => {
+      event.stopPropagation();
+      handlers.onReview();
     };
 
     this.switcher = right.createEl("button", { cls: "pg-space-switch" });
@@ -205,17 +221,31 @@ export class SpaceBar {
     this.filter.toggleClass("is-active", count > 0);
   }
 
+  /** How many clips wait in the review; 0 takes the pill away. */
+  setReview(count: number): void {
+    this.reviewCount = count;
+    this.reviewText.setText(`Review ${count}`);
+    this.syncReview();
+  }
+
+  /** The review pill shows only while the run pill is gone: one pill speaks at a time. */
+  private syncReview(): void {
+    this.review.toggleClass("is-hidden", this.reviewCount === 0 || !this.describe.hasClass("is-hidden"));
+  }
+
   /** A run's progress, or null once it is over. */
-  setDescribeProgress(state: { done: number; total: number } | null): void {
+  setDescribeProgress(state: { done: number; total: number; sorting?: boolean } | null): void {
     window.clearTimeout(this.describeTimer);
     if (!state) {
       this.describe.addClass("is-hidden");
+      this.syncReview();
       return;
     }
     const fraction = Math.max(RING_MIN, state.total > 0 ? state.done / state.total : 0);
     this.describeRing.setAttribute("stroke-dashoffset", String(RING_LENGTH * (1 - fraction)));
-    this.describeText.setText(`Describing ${state.done} of ${state.total}`);
+    this.describeText.setText(`${state.sorting ? "Sorting" : "Describing"} ${state.done} of ${state.total}`);
     this.describe.removeClass("is-hidden", "is-finished", "is-leaving");
+    this.syncReview();
   }
 
   /** The run's closing line, with a check that draws itself, held a moment and then gone. */
@@ -226,11 +256,13 @@ export class SpaceBar {
     this.describeText.setText(text);
     this.describe.removeClass("is-hidden", "is-leaving");
     this.describe.addClass("is-finished");
+    this.syncReview();
     this.describeTimer = window.setTimeout(() => {
       this.describe.addClass("is-leaving");
       this.describeTimer = window.setTimeout(() => {
         this.describe.addClass("is-hidden");
         this.describe.removeClass("is-leaving", "is-finished");
+        this.syncReview();
       }, LEAVE_MS);
     }, FINISH_HOLD_MS);
   }

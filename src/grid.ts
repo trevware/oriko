@@ -178,6 +178,8 @@ export class GridRenderer {
   private describing = new Map<string, ClipStatus>();
   /** When a landed pill lets go, by clip. */
   private describeTimers = new Map<string, number>();
+  /** Told when a sorted clip's pill has had its moment, so the wall can let its tile go. */
+  onDeparted: ((id: string) => void) | null = null;
   /** The wall-coloured layer a run lays over every card it is not working on. */
   private describeScrim: HTMLElement | null = null;
   private describeRunAt = 0;
@@ -1982,6 +1984,10 @@ export class GridRenderer {
         id,
         window.setTimeout(() => {
           this.describeTimers.delete(id);
+          if (look.departs) {
+            this.depart(id);
+            return;
+          }
           this.describing.delete(id);
           this.letGoDescribe(id);
         }, look.holdMs)
@@ -1998,6 +2004,15 @@ export class GridRenderer {
       }
     }
     this.viewport.toggleClass("is-describing-many", this.describing.size > DESCRIBE_CROWD);
+  }
+
+  /**
+   * A sorted clip's pill has been read: the wall lets its tile go, and it
+   * leaves the way any moved clip leaves.
+   */
+  private depart(id: string): void {
+    this.describing.delete(id);
+    this.onDeparted?.(id);
   }
 
   /** Fades a clip's pill away, leaving the card as it was. */

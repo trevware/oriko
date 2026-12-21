@@ -371,6 +371,7 @@ export class Palette {
 
     if (command?.keepOpen) {
       command.run?.();
+      if (command.clearsQuery && this.input) this.input.value = "";
       // Rebuilt rather than patched: a toggled facet changes a tick and a
       // count, and the row it changed should stay under the cursor.
       const key = row.key;

@@ -1,6 +1,7 @@
 import { APIConnectionError, APIError, APIUserAbortError } from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
-import { API_MODEL, apiFailure, apiRequest, readAnswer } from "../src/core/api-engine";
+import { API_MODEL, apiFailure, apiRequest, apiSortRequest, readAnswer, readSortAnswer } from "../src/core/api-engine";
+import { SORT_SCHEMA, SORT_SYSTEM_PROMPT, sortText } from "../src/core/sort-engine";
 import { BATCH_SCHEMA, SYSTEM_PROMPT, batchContent } from "../src/core/claude-engine";
 import type { DescribeJob } from "../src/core/claude-engine";
 
@@ -99,5 +100,26 @@ describe("apiFailure", () => {
     expect(apiFailure(new APIConnectionError({ message: "offline" }))).toMatchObject({ failure: "error" });
     expect(apiFailure(new APIUserAbortError())).toMatchObject({ failure: "error" });
     expect(apiFailure(new Error("odd"))).toMatchObject({ failure: "error" });
+  });
+});
+
+describe("apiSortRequest", () => {
+  it("sends a sort batch as text, with the sort prompt and its closed schema", () => {
+    const setup = { destinations: [], taken: ["Inbox"], icons: ["star"], suggested: [] };
+    const job = { id: 0, path: "a.md", title: "Ramen", domain: "", categories: [], caption: "A bowl.", mediaText: "" };
+    const request = apiSortRequest([job], setup);
+    expect(request.model).toBe(API_MODEL);
+    expect(request.system).toBe(SORT_SYSTEM_PROMPT);
+    expect(request.output_config?.format).toEqual({ type: "json_schema", schema: SORT_SCHEMA });
+    expect(request.messages[0].content).toEqual([{ type: "text", text: sortText([job], setup) }]);
+  });
+
+  it("reads a sort answer, and an answer cut short as a failure", () => {
+    const text = JSON.stringify({ items: [{ id: 0, grid: "Travel", folder: "", new_grid: "", icon: "" }] });
+    expect(readSortAnswer({ stop_reason: "end_turn", content: [{ type: "text", text, citations: null }] })).toEqual({
+      ok: true,
+      results: [{ id: 0, grid: "Travel", folder: "", new_grid: "", icon: "" }],
+    });
+    expect(readSortAnswer({ stop_reason: "max_tokens", content: [] }).ok).toBe(false);
   });
 });

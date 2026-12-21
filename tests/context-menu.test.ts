@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { placeMenu } from "../src/core/layout";
+import { menuMaxHeight, placeMenu } from "../src/core/layout";
 
 const viewport = { width: 1000, height: 800 };
 const menu = { width: 260, height: 300 };
@@ -30,5 +30,19 @@ describe("placeMenu", () => {
   it("stays on screen for a menu taller than the viewport", () => {
     const out = placeMenu({ x: 500, y: 400 }, { width: 200, height: 2000 }, viewport);
     expect(out.y).toBe(8);
+  });
+});
+
+describe("menuMaxHeight", () => {
+  it("is the height between the margins, so a long menu scrolls instead of running off the bottom", () => {
+    expect(menuMaxHeight(800)).toBe(784);
+    const capped = Math.min(2000, menuMaxHeight(viewport.height));
+    const out = placeMenu({ x: 500, y: 400 }, { width: 200, height: capped }, viewport);
+    expect(out.y).toBe(8);
+    expect(out.y + capped).toBeLessThanOrEqual(viewport.height - 8);
+  });
+
+  it("never goes below one row's worth, on a pane too short for anything", () => {
+    expect(menuMaxHeight(30)).toBe(44);
   });
 });

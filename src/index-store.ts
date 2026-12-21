@@ -37,6 +37,11 @@ export class ClippingIndex {
    * as it loads the vault, and those must not count as arrivals.
    */
   private scanned = false;
+
+  /** The first scan of the clippings folder has finished, so an empty index means no clippings. */
+  get ready(): boolean {
+    return this.scanned;
+  }
   /** sortRecords copies and sorts the whole map, and records() has several
       callers per repaint. Dropped on every mutation below. */
   private sorted: ClippingRecord[] | null = null;

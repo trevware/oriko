@@ -5,6 +5,23 @@ All notable changes to Oriko will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.78] - 2026-12-20
+
+### Added
+- **Sort moves clips from your home grid onto the grids they belong on.** Choose Sort Clippings into grids from ⌘K (the row carries your home grid's name) and each loose clip goes onto the grid it fits, and into one of that grid's folders when one fits, judged by what each grid already holds. The whole sort is one undo.
+- **Sort a few by selecting them** and choosing Sort into grids from ⌘K. Clips that aren't described yet are described first. Keep in mind Sort works from what Describe wrote, so a clip's caption, labels and title go to Claude. On Power-Up, sorting ten clips counts as one.
+- **Describe can sort as it goes.** Turn on Settings → Oriko → Sort into grids after describing and every clip Describe labels is filed too, new clippings included. Clips you've put in a grid or a folder yourself are never moved.
+- **Sort can suggest new grids.** When a group of clips fits none of your grids, Sort suggests one, and it waits in Review suggestions beside suggested labels. Tick it on the clips you want there, and Apply makes the grid and moves them.
+- **You can send a clip somewhere else from the review.** Type a grid's name and pick it to move the clip there instead, or type a new name to make that grid. Clips no grid fits wait in the review too, with your grids listed.
+- **Each clip shows where it's going.** While Sort works, a clip's pill says which grid it's moving to before it leaves the wall. Clips that stay say why: a new grid to review, or no grid that fits.
+- **A Review button shows when there's something to look at.** When Sort or Describe leaves suggestions waiting, a Review pill appears beside the grid switcher with how many clips are waiting. Click it to go straight to the review.
+- **New grids get an icon from their name.** Type Books, Recipes or Music and the icon follows along until you pick one yourself. It works in the New grid and New folder sheets, and for grid names you type in the review.
+- **An empty wall now says why it's empty.** A new grid, a cleared Inbox, a view nothing matches yet, an empty folder and a filter that hides everything each say what's going on, with one button for the next step: Clip from Clipboard, Edit Rules, Clear Filters or Back to the grid.
+
+### Fixed
+- **The grid switcher scrolls when you have lots of grids.** With a dozen or more it ran off the bottom of the window, and the last grids and your smart views were out of reach.
+- **The wall no longer slides up when you scroll with a menu open.**
+
 ## [0.1.77] - 2026-10-30
 
 ### Changed

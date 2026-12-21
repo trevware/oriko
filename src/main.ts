@@ -172,7 +172,15 @@ export default class OrikoPlugin extends Plugin {
       this.manifest.dir ?? `${this.app.vault.configDir}/plugins/oriko`,
       () => this.index.records(),
       (path) => this.index.get(path),
-      () => this.archiver.cache
+      () => this.archiver.cache,
+      {
+        registry: () => ({
+          home: this.settings.homeGridName,
+          grids: this.settings.grids,
+          folders: this.settings.folders,
+        }),
+        sortAfter: () => this.settings.describeSort,
+      }
     );
     await this.describer.load();
     // A run still going when the plugin unloads would keep Claude Code processes alive.
