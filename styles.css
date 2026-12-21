@@ -151,6 +151,16 @@
   --pg-tile-lift-strong: 0 8px 22px rgba(0, 0, 0, 0.2);
 }
 
+/* Oriko's pane never scrolls. The wall pans with its own camera and
+   everything else floats over it, but the selection bar parks just below the
+   bottom edge, which made the pane 60px taller than itself: nothing scrolled
+   it while the wall took the wheel, until a menu's backdrop let the wheel
+   through and the whole wall slid up. Clip rather than hidden, so focusing a
+   field can't scroll it either. */
+.workspace-leaf-content .view-content.oriko-view {
+  overflow: clip;
+}
+
 .pg-viewport {
   flex: 1 1 auto;
   position: relative;
